@@ -17,8 +17,9 @@
 ```
 
 - 速度は 1tick(1/60秒) あたり 1/100px。`damage` は 0.1%。`dir` は長さがほぼ100の向き。
-- `poses` 必須: idle walk jump hurt shield。任意: run fall crouch ledge dodge win portrait。
-  代わり: run→walk, fall→jump, crouch→shield, ledge→jump, dodge→shield, win→idle, portrait→idle。
+- `poses` 必須: idle walk jump hurt shield。任意: run fall crouch ledge dodge win portrait splat。
+  代わり: run→walk, fall→jump, crouch→shield, ledge→jump, dodge→shield, win→idle, portrait→idle, splat→hurt。
+  `splat` は画面に張り付いた絵。演出だけに使い、大きさの検査をしない代わりに、ほかの場面には使えない。
 - `moves` 必須 (22): jab dash_attack / tilt_side tilt_up tilt_down / smash_side smash_up smash_down /
   air_neutral air_front air_back air_up air_down / special special_side special_up special_down /
   grab / throw_front throw_back throw_up throw_down。この順番を番号として使う。

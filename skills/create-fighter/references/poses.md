@@ -12,7 +12,7 @@
 
 ## 必要な絵と、頼み方の例
 
-**全部で31枚**: 30枚を6枚ずつ5枚の表に分け、切りふだ用の専用の絵を1枚、別に作る(SKILL.md の `final` の項)。名前は必須ポーズと技の名前(`format.md`)に合わせる。
+**全部で32枚**: 30枚を6枚ずつ5枚の表に分け、切りふだの絵と、画面に張り付いた絵を1枚ずつ、別に作る(SKILL.md の `final` と `splat` の項)。名前は必須ポーズと技の名前(`format.md`)に合わせる。
 英文はハヤテ(風の忍者)で使ったもの。**武器・効果・動きをキャラのコンセプトに合わせて書き換える。**
 
 | 表 | 名前 | 頼み方の例 |
@@ -32,3 +32,8 @@
 - air_down と special_down は、武器が股に挟まりやすい。`knees together, weapon in front of the body` と添える。
 - **長い武器のキャラ**: 通常姿勢では武器を斜めに体へ寄せ、頭より上に出さない(idle の高さとやられ判定に含まれるため)。前への突きは体をマスの左寄せ、後ろへの突きは右寄せで頼む。`charge` は武器を後ろに引かせる。tilt_up は真上へ突かせる。
 - **杖や魔法のキャラ**: 蹴りや拳を「杖を振り、その先から効果が出る」に置き換え、効果は杖の先に付ける(離れた飛沫だけだと判定を置けない)。つかみも素手でなく杖や効果で伸ばすと届く。
+
+## 画面に張り付いた絵の頼み方
+
+基準の絵を参照画像に渡す。表情の選び方は SKILL.md の `splat` の項。
+> Use the image generation tool with the attached ref.png as the character reference (image edit input). The exact same character (same face, hair, clothes, colors, proportions, line style) at the moment of being slammed flat against an invisible pane of glass right in front of the camera, limbs spread and pressed onto the glass. Expression, which side of the body hits the glass, and belongings: <表情・ぶつかり方・持ち物を英語で>. Follow that expression exactly and keep the character's dignity and personality as described; do not add dazed eyes or a silly face unless it is asked for. Not painful: no blood, no injuries. Draw only the character: no glass, no cracks, no frame, no impact lines. The whole body fits in the frame with a 40 px empty margin and fills it well. Style: Clean anime cartoon game sprite, bold thick dark outlines, flat cel shading, large simple shapes. Size 1024x1024. Background completely transparent alpha PNG. No text, no watermark, no ground shadow. Quality high. Do not post-process the image.

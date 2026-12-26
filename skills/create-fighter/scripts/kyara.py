@@ -16,7 +16,7 @@ MOVES = ("jab dash_attack tilt_side tilt_up tilt_down smash_side smash_up smash_
          "air_neutral air_front air_back air_up air_down special special_side special_up special_down "
          "grab throw_front throw_back throw_up throw_down").split()
 POSES_REQUIRED = "idle walk jump hurt shield".split()
-POSES_OPTIONAL = "run fall crouch ledge dodge win portrait".split()
+POSES_OPTIONAL = "run fall crouch ledge dodge win portrait splat".split()
 BUDGET, MOVE_COST_MAX, MOVE_COST_MIN, THROW_POWER_MAX = 4600, 340, 20, 200
 SOUND_EVENTS = "join win hurt ko jump final".split()
 SOUND_RATE = 22050
@@ -117,7 +117,7 @@ def label(v, key, low, high, e):
 
 def image_ref(d, v, at, used, e):
     if type(v) is str and v in d["images"]: used.add(v)
-    else: e.append(f"{at}: 画像 {'<null>' if v is None else '{  }' if v == {} else str(v)[:32]} は images にありません")
+    else: e.append(f"{at}: 画像 {'<null>' if v is None else '{  }' if v == {} else str(v).lower() if v is True or v is False else str(v)[:32]} は images にありません")
 
 
 def check_shape(d):
@@ -164,7 +164,8 @@ def check_shape(d):
             e.append(f"画像 {name}: origin {entry['origin']} は 0〜{MAX_IMAGE_SIZE} にしてください")
     used = set()
     keys(d["poses"], POSES_REQUIRED, POSES_OPTIONAL, "poses", e)
-    for pose, v in d["poses"].items(): image_ref(d, v, f"poses.{pose[:32]}", used, e)
+    for pose, v in d["poses"].items():
+        if pose != "splat": image_ref(d, v, f"poses.{pose[:32]}", used, e)
     keys(d["moves"], MOVES, [], "moves", e)
     for name in MOVES:
         if name in d["moves"]: check_move(name, d["moves"][name], d, used, e)
@@ -179,6 +180,10 @@ def check_shape(d):
             if "art" in f:
                 if type(f["art"]) is str and f["art"] in used: e.append(f"final: art の画像 {f['art'][:32]} は、ほかの場面で使えません")
                 image_ref(d, f["art"], "final art", used, e)
+    if "splat" in d["poses"]:
+        v = d["poses"]["splat"]
+        if type(v) is str and v in used: e.append(f"poses.splat の画像 {v[:32]} は、ほかの場面で使えません")
+        image_ref(d, v, "poses.splat", used, e)
     for name in d["images"]:
         if name not in used: e.append(f"画像 {name} はどこからも使われていません。使うか、消してください")
     if "sounds" in d: check_sounds(d["sounds"], e)
@@ -445,7 +450,7 @@ def evaluate(d, alphas):
     art = {n: Trace(alphas[n], v["origin"], d["scale"]) for n, v in d["images"].items()}
     idle = art[d["poses"]["idle"]]
     for name, a in art.items():
-        if d.get("final", {}).get("art") == name:
+        if name in (d.get("final", {}).get("art"), d["poses"].get("splat")):
             if not a.area: e.append(f"画像 {name}: 不透明な部分がありません")
         else: check_art(name, alphas[name], a, idle.area, d["scale"], e)
         out["hurt"][name] = a.hurt()
