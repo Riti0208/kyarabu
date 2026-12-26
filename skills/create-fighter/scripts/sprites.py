@@ -141,7 +141,7 @@ def cut(args):
     path = args.character + "/character.json"
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f: data = json.load(f)
-        for name in (data["poses"].get("splat"), data.get("final", {}).get("art"), data.get("final", {}).get("effect"),
+        for name in (data["poses"].get("splat"), data["poses"].get("entrance"), data.get("final", {}).get("art"), data.get("final", {}).get("effect"),
                      *(m["images"].get(part) for m in data["moves"].values() for part in ("shot", "boom"))):  # art で入れた1枚絵は残す
             if name in data["images"] and name not in origins: origins[name] = data["images"][name]
     elif args.base:
@@ -155,7 +155,7 @@ def cut(args):
         sys.exit("character.json がないので、--base に references/hayate.json などを指定してください")
     data["images"] = origins
     data["scale"] = round(conf.get("height", 80) * 100 / (factor * (box(idle)[3] - box(idle)[1])))
-    data["poses"] = {p: p for p in POSES + ["splat"] if p in origins}
+    data["poses"] = {p: p for p in POSES + ["splat", "entrance"] if p in origins}
     write_json(path, data)
     for f in sorted(os.listdir(args.character + "/images")):
         if f.endswith(".png") and f[:-4] not in origins:
@@ -164,7 +164,7 @@ def cut(args):
 
 
 def art(args):
-    """1枚絵を入れ、character.json に書く。splat: 画面に張り付いた絵 / final_art: 切りふだの拡大絵 /
+    """1枚絵を入れ、character.json に書く。splat: 画面に張り付いた絵 / entrance: 登場ポーズ / final_art: 切りふだの拡大絵 /
     final_effect: 切りふだの光や弾 / <必殺技>_shot: 弾や罠 / <必殺技>_boom: その爆発"""
     a = load(args.picture, args.key)
     if args.cell is not None: a = cell_of(a, parse_grid("3x2"), args.cell)
@@ -189,7 +189,7 @@ def art(args):
     elif args.name == "final_art":
         if "final" not in data: sys.exit("先に character.json の final (title, kind, image) を書いてください")
         data["final"]["art"] = "final_art"
-    else: data["poses"]["splat"] = "splat"
+    else: data["poses"][args.name] = args.name
     data["images"][args.name] = {"origin": [im.width // 2, im.height]}
     im.save(f"{args.character}/images/{args.name}.png", optimize=True)
     write_json(path, data)
@@ -248,7 +248,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 sub = p.add_subparsers(dest="command", required=True)
 s = sub.add_parser("view"); s.add_argument("sheet"); s.add_argument("--grid", default="3x2"); s.add_argument("--key"); s.set_defaults(run=view)
 s = sub.add_parser("cut"); s.add_argument("cells"); s.add_argument("character"); s.add_argument("--base"); s.set_defaults(run=cut)
-s = sub.add_parser("art"); s.add_argument("picture"); s.add_argument("character"); s.add_argument("name", choices=["splat", "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]); s.add_argument("--cell", type=int, help="ポーズ表のマスを使うとき、その番号"); s.add_argument("--key"); s.set_defaults(run=art)
+s = sub.add_parser("art"); s.add_argument("picture"); s.add_argument("character"); s.add_argument("name", choices=["splat", "entrance", "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]); s.add_argument("--cell", type=int, help="ポーズ表のマスを使うとき、その番号"); s.add_argument("--key"); s.set_defaults(run=art)
 s = sub.add_parser("grid"); s.add_argument("character"); s.add_argument("-o", dest="out", required=True); s.set_defaults(run=grid)
 args = p.parse_args()
 args.run(args)

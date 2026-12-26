@@ -6,10 +6,13 @@
 
 ## 入れ方
 
+前に入れた人の更新も、同じコマンドです。終わったら AI を起動し直してください。
+
 Codex:
 
 ```sh
 codex plugin marketplace add Riti0208/kyarabu
+codex plugin marketplace upgrade kyarabu
 codex plugin add kyarabu@kyarabu
 ```
 
@@ -17,7 +20,9 @@ Claude Code:
 
 ```sh
 claude plugin marketplace add Riti0208/kyarabu
+claude plugin marketplace update kyarabu
 claude plugin install kyarabu@kyarabu
+claude plugin update kyarabu@kyarabu
 ```
 
 Antigravity CLI:

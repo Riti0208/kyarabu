@@ -16,7 +16,9 @@ MOVES = ("jab dash_attack tilt_side tilt_up tilt_down smash_side smash_up smash_
          "air_neutral air_front air_back air_up air_down special special_side special_up special_down "
          "grab throw_front throw_back throw_up throw_down").split()
 POSES_REQUIRED = "idle walk jump hurt shield".split()
-POSES_OPTIONAL = "run fall crouch ledge dodge win portrait splat".split()
+POSES_OPTIONAL = "run fall crouch ledge dodge win portrait splat entrance".split()
+POSES_FREE = ("splat", "entrance")  # 演出だけの絵
+ENTRANCES = "drop smoke rise light dash".split()
 BUDGET, MOVE_COST_MAX, MOVE_COST_MIN, THROW_POWER_MAX = 4600, 340, 20, 200
 SOUND_EVENTS = "join win hurt ko jump final".split()
 SOUND_RATE = 22050
@@ -126,7 +128,7 @@ def image_ref(d, v, at, used, e):
 def check_shape(d):
     e = []
     keys(d, "format id name author color scale body images poses moves".split(),
-         "hurt sounds uid version share base final".split(), "character.json", e)
+         "hurt sounds uid version share base final entrance".split(), "character.json", e)
     if e: return e
     if not (is_int(d["format"]) and d["format"] == 2): e.append("format は 2 にしてください")
     if not is_id(d["id"], 24): e.append("id は英小文字・数字・_ の1〜24字にしてください")
@@ -134,6 +136,7 @@ def check_shape(d):
     if "version" in d: number(d["version"], 1, 9999, "version", e)
     if "share" in d and not (is_int(d["share"]) and d["share"] in (1, 2)):
         e.append("share は 1 (もらってよい) か 2 (改造もしてよい) にし、だめなら項目ごと消してください")
+    if "entrance" in d and not (type(d["entrance"]) is str and d["entrance"] in ENTRANCES): e.append(f"entrance は {' / '.join(ENTRANCES)} のどれかにしてください")
     if "base" in d:
         b = d["base"]
         if type(b) is dict and len(b) == 3 and is_uid(b.get("uid")) and "name" in b and "author" in b:
@@ -168,7 +171,7 @@ def check_shape(d):
     used = set()
     keys(d["poses"], POSES_REQUIRED, POSES_OPTIONAL, "poses", e)
     for pose, v in d["poses"].items():
-        if pose != "splat": image_ref(d, v, f"poses.{pose[:32]}", used, e)
+        if pose not in POSES_FREE: image_ref(d, v, f"poses.{pose[:32]}", used, e)
     keys(d["moves"], MOVES, [], "moves", e)
     for name in MOVES:
         if name in d["moves"]: check_move(name, d["moves"][name], d, used, e)
@@ -185,10 +188,11 @@ def check_shape(d):
             if "art" in f:
                 if type(f["art"]) is str and f["art"] in used: e.append(f"final: art の画像 {f['art'][:32]} は、ほかの場面で使えません")
                 image_ref(d, f["art"], "final art", used, e)
-    if "splat" in d["poses"]:
-        v = d["poses"]["splat"]
-        if type(v) is str and v in used: e.append(f"poses.splat の画像 {v[:32]} は、ほかの場面で使えません")
-        image_ref(d, v, "poses.splat", used, e)
+    for pose in POSES_FREE:
+        if pose not in d["poses"]: continue
+        v = d["poses"][pose]
+        if type(v) is str and v in used: e.append(f"poses.{pose} の画像 {v[:32]} は、ほかの場面で使えません")
+        image_ref(d, v, f"poses.{pose}", used, e)
     drawn = set()
     for at, v, _ in effects(d):
         if type(v) is str and v in used: e.append(f"{at} の画像 {v[:32]} は、ほかの場面で使えません")
@@ -496,7 +500,7 @@ def evaluate(d, alphas):
     if e: return out
     art = {n: Trace(alphas[n], v["origin"], d["scale"]) for n, v in d["images"].items()}
     idle = art[d["poses"]["idle"]]
-    free = {d.get("final", {}).get("art"), d["poses"].get("splat"), *(v for _, v, _ in effects(d))}  # 体の絵ではないもの
+    free = {d.get("final", {}).get("art"), *(d["poses"].get(p) for p in POSES_FREE), *(v for _, v, _ in effects(d))}  # 体の絵ではないもの
     for name, a in art.items():
         if name in free:
             if not a.area: e.append(f"画像 {name}: 不透明な部分がありません")

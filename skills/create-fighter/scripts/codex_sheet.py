@@ -3,6 +3,7 @@
   codex_sheet.py ref   <作業フォルダ> "<キャラの外見(英語)>"                      -> ref.png
   codex_sheet.py sheet <作業フォルダ> a "(1) ...; ... (6) ..." [b "(1) ..." ...]  -> a.png b.png ... (同時に作る)
   codex_sheet.py splat <作業フォルダ> "<表情・ぶつかり方・持ち物(英語)>"            -> splat.png (画面に張り付いた絵)
+  codex_sheet.py pose  <作業フォルダ> <名前> "<姿勢と表情(英語)>"                  -> <名前>.png (1枚だけの大きなポーズ)
   codex_sheet.py effect <作業フォルダ> <名前> "<弾・罠・爆発・光の見た目(英語)>"  -> <名前>.png (体の写らない絵)
 
 説明文の中で " は使わない (PowerShell では途中で切れる)。
@@ -19,6 +20,8 @@ SHEET = "Use the image generation tool with the attached ref.png as the characte
 SPLAT = "Use the image generation tool with the attached ref.png as the character reference (image edit input). The exact same character (same face, hair, clothes, colors, proportions, line style) at the moment of being slammed flat against an invisible pane of glass right in front of the camera, limbs spread and pressed onto the glass. Expression, which side of the body hits the glass, and belongings: {text}. Follow that expression exactly and keep the character's dignity and personality as described; do not add dazed eyes or a silly face unless it is asked for. Not painful: no blood, no injuries. Draw only the character: no glass, no cracks, no frame, no impact lines. The whole body fits in the frame with a 40 px empty margin and fills it well. Style: {style} Size 1024x1024. {common} Save as ./{name}.png"
 
 EFFECT = "Use the image generation tool. The attached ref.png shows the owner of this attack: match its art style and colors, but do NOT draw the character or any body part. Draw one single object for a 2D fighting game: {text}. If it has a front, it faces RIGHT. A compact chunky solid shape that fills most of a square frame, opaque cel-shaded with a bold outline, no thin wisps, no glow haze, no scattered particles, centered with a 40 px empty margin. Style: {style} Size 1024x1024. {common} Original design not copied from any existing work. Save as ./{name}.png"
+
+POSE = "Use the image generation tool with the attached ref.png as the character reference (image edit input). The exact same character (same face, hair, clothes, colors, proportions, line style), one single full-body pose: {text}. Body turned to the RIGHT, side or slight three-quarter view. Draw only the character and what they hold: no scenery, no ground, no effects behind. The whole body fits in the frame with a 40 px empty margin and fills it well. Correct number of limbs. Style: {style} Size 1024x1024. {common} Save as ./{name}.png"
 
 
 def draw(codex, folder, name, text, form):
@@ -37,7 +40,7 @@ def draw(codex, folder, name, text, form):
 
 
 def main(args):
-    if len(args) < 3 or args[0] not in ("ref", "sheet", "splat", "effect") or (len(args) % 2 if args[0] == "sheet" else len(args) != (4 if args[0] == "effect" else 3)):
+    if len(args) < 3 or args[0] not in ("ref", "sheet", "splat", "effect", "pose") or (len(args) % 2 if args[0] == "sheet" else len(args) != (4 if args[0] in ("effect", "pose") else 3)):
         sys.exit(__doc__)
     codex, folder = shutil.which("codex"), os.path.abspath(args[1])
     if not codex: sys.exit("codex コマンドが見つかりません")
@@ -45,6 +48,7 @@ def main(args):
     if args[0] == "ref": return draw(codex, folder, "ref", args[2], REF)
     if not os.path.exists(os.path.join(folder, "ref.png")): sys.exit("先に ref で基準の絵を作ってください")
     if args[0] == "splat": return draw(codex, folder, "splat", args[2], SPLAT)
+    if args[0] == "pose": return draw(codex, folder, args[2], args[3], POSE)
     if args[0] == "effect": return draw(codex, folder, args[2], args[3], EFFECT)
     with ThreadPoolExecutor(6) as pool:
         return all(list(pool.map(lambda i: draw(codex, folder, args[i], args[i + 1], SHEET), range(2, len(args), 2))))
