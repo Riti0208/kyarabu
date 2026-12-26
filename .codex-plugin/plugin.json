@@ -1,11 +1,11 @@
 {
   "name": "kyarabu",
-  "version": "0.1.4",
-  "description": "ブラウザ対戦ゲーム KYARABU のキャラを、絵から当たり判定、検査、.kyara ファイルまでAIに作らせる",
+  "version": "0.1.5",
+  "description": "ブラウザ対戦ゲーム KYARABU のキャラとマップを、絵から判定、検査、ゲームに読み込めるファイルまでAIに作らせる",
   "skills": "./skills/",
   "interface": {
     "displayName": "KYARABU",
-    "shortDescription": "対戦ゲームのキャラを作る",
+    "shortDescription": "対戦ゲームのキャラとマップを作る",
     "category": "Productivity"
   }
 }

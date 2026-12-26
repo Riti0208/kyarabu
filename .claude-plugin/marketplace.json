@@ -7,7 +7,7 @@
     {
       "name": "kyarabu",
       "source": "./",
-      "description": "ブラウザ対戦ゲーム KYARABU のキャラを、絵から当たり判定、検査、.kyara ファイルまでAIに作らせる"
+      "description": "ブラウザ対戦ゲーム KYARABU のキャラとマップを、絵から判定、検査、ゲームに読み込めるファイルまでAIに作らせる"
     }
   ]
 }

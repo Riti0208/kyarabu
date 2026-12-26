@@ -1,0 +1,57 @@
+{
+"//": "マップの形の決まり。ゲーム (map_rules.gd) とスキル (kymap.py) が同じファイルを読む。末尾の ? は省略可。",
+"root": {
+  "format": ["int", 1, 1], "id": ["id"], "name": ["text", 1, 12], "author": ["text", 0, 20], "about": ["text", 1, 60], "color": ["color"],
+  "version?": ["int", 1, 9999], "share?": ["int", 1, 2],
+  "view?": ["tuple", ["int", -2000, 4000], ["int", -2000, 4000], ["int", 1280, 2560], ["int", 720, 1440]],
+  "blast?": ["tuple", ["int", -3000, 4000], ["int", -3000, 4000], ["int", -2000, 6000], ["int", -2000, 6000]],
+  "scroll?": ["obj", "track"],
+  "start": ["list", 4, 4, ["tuple", ["int", -2000, 4000], ["int", -2000, 4000]]],
+  "respawn": ["tuple", ["int", -2000, 4000], ["int", -2000, 4000]],
+  "phases?": ["list", 2, 8, ["obj", "phase"]], "order?": ["enum", "loop", "random"],
+  "floors": ["list", 1, 24, ["obj", "floor"]],
+  "zones?": ["list", 0, 16, ["obj", "zone"]],
+  "layers?": ["list", 0, 24, ["obj", "layer"]],
+  "music?": ["obj", "music"]
+},
+"track": {"loop": ["int", 60, 14400], "keys": ["list", 2, 24, ["keys"]], "ease?": ["int", 1, 1]},
+"phase": {"id": ["id"], "time": ["int", 300, 7200], "sound?": ["id"]},
+"beat": {"every": ["int", 60, 7200], "on": ["int", 1, 7200], "at?": ["int", 0, 7200], "warn?": ["int", 0, 300]},
+"crumble": {"after": ["int", 20, 600], "back": ["int", 120, 3600]},
+"break": {"hp": ["int", 50, 3000], "back": ["int", 120, 7200]},
+"floor": {
+  "id?": ["id"], "kind": ["enum", "ground", "soft", "block"],
+  "x": ["int", -4000, 20000], "y": ["int", -4000, 8000], "w": ["int", 40, 6000], "h?": ["int", 10, 2000],
+  "rise?": ["int", -600, 600], "ledge?": ["int", 0, 1], "ice?": ["int", 5, 90], "belt?": ["int", -600, 600],
+  "crumble?": ["obj", "crumble"], "break?": ["obj", "break"],
+  "phases?": ["list", 1, 8, ["id"]], "beat?": ["obj", "beat"], "move?": ["obj", "track"],
+  "poses?": ["map", ["tuple", ["int", -4000, 4000], ["int", -4000, 4000], ["int", -600, 600]]], "glide?": ["int", 30, 600],
+  "image?": ["id"], "art?": ["obj", "art"], "frames?": ["obj", "frames"], "color?": ["color"]
+},
+"zone": {
+  "id?": ["id"], "kind": ["enum", "hurt", "wind", "water", "gravity", "spring", "warp", "heal"],
+  "x": ["int", -4000, 20000], "y": ["int", -4000, 8000], "w": ["int", 10, 6000], "h": ["int", 10, 4000],
+  "on?": ["id"], "aim?": ["int", 1, 1],
+  "damage?": ["int", 10, 400], "kb?": ["int", 0, 1200], "growth?": ["int", 0, 200], "dir?": ["tuple", ["int", -100, 100], ["int", -100, 100]],
+  "away?": ["int", 1, 1], "every?": ["int", 20, 120],
+  "push?": ["tuple", ["int", -120, 120], ["int", -120, 120]], "percent?": ["int", 30, 200],
+  "launch?": ["tuple", ["int", -2500, 2500], ["int", -3000, 2000]], "to?": ["tuple", ["int", -4000, 20000], ["int", -4000, 8000]],
+  "break?": ["obj", "break"],
+  "phases?": ["list", 1, 8, ["id"]], "beat?": ["obj", "beat"], "move?": ["obj", "track"],
+  "poses?": ["map", ["tuple", ["int", -4000, 4000], ["int", -4000, 4000], ["int", -600, 600]]], "glide?": ["int", 30, 600],
+  "image?": ["id"], "art?": ["obj", "art"], "frames?": ["obj", "frames"], "color?": ["color"], "sound?": ["id"]
+},
+"layer": {
+  "image?": ["id"], "video?": ["id"], "color?": ["color"],
+  "x": ["int", -4000, 20000], "y": ["int", -4000, 8000], "w": ["int", 1, 8000], "h": ["int", 1, 4000],
+  "depth?": ["int", 0, 200], "front?": ["int", 1, 1], "alpha?": ["int", 5, 100], "tile?": ["int", 1, 1],
+  "drift?": ["tuple", ["int", -2000, 2000], ["int", -2000, 2000]], "spin?": ["int", -7200, 7200],
+  "sway?": ["tuple", ["int", 0, 400], ["int", 0, 400], ["int", 30, 3600]],
+  "phases?": ["list", 1, 8, ["id"]], "beat?": ["obj", "beat"], "move?": ["obj", "track"],
+  "poses?": ["map", ["tuple", ["int", -4000, 4000], ["int", -4000, 4000], ["int", -600, 600]]], "glide?": ["int", 30, 600],
+  "frames?": ["obj", "frames"]
+},
+"art": {"x": ["int", -2000, 2000], "y": ["int", -2000, 2000], "w": ["int", 1, 8000], "h": ["int", 1, 4000]},
+"frames": {"cols": ["int", 1, 16], "count": ["int", 2, 64], "ticks": ["int", 2, 60]},
+"music": {"battle": ["id"], "final?": ["id"], "loop?": ["int", 0, 600000], "final_loop?": ["int", 0, 600000]}
+}
