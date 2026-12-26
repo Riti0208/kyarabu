@@ -1,0 +1,657 @@
+{
+  "format": 2,
+  "id": "hayate",
+  "name": "ハヤテ",
+  "author": "sample",
+  "color": "#3fc1ff",
+  "scale": 40,
+  "body": {
+    "weight": 88,
+    "walk": 380,
+    "dash": 700,
+    "air": 520,
+    "jump": 1420,
+    "air_jumps": 1,
+    "gravity": 62,
+    "fall": 1350
+  },
+  "images": {
+    "idle": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "walk": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "jump": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "hurt": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "shield": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "jab": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "dash_attack": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "tilt_side": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "tilt_up": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "tilt_down": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "smash_side": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "smash_up": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "smash_down": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "air_neutral": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "air_front": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "air_back": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "air_up": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "air_down": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "special": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "special_side": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "special_up": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "special_down": {
+      "origin": [
+        256,
+        480
+      ]
+    },
+    "grab": {
+      "origin": [
+        256,
+        480
+      ]
+    }
+  },
+  "poses": {
+    "idle": "idle",
+    "walk": "walk",
+    "jump": "jump",
+    "hurt": "hurt",
+    "shield": "shield"
+  },
+  "moves": {
+    "jab": {
+      "startup": 3,
+      "active": 3,
+      "recovery": 8,
+      "boxes": [
+        [
+          8,
+          -54,
+          70,
+          24
+        ]
+      ],
+      "damage": 30,
+      "kb": 280,
+      "growth": 45,
+      "dir": [
+        90,
+        -43
+      ],
+      "images": {
+        "active": "jab"
+      }
+    },
+    "dash_attack": {
+      "startup": 6,
+      "active": 6,
+      "recovery": 16,
+      "boxes": [
+        [
+          4,
+          -35,
+          78,
+          34
+        ]
+      ],
+      "damage": 70,
+      "kb": 420,
+      "growth": 90,
+      "dir": [
+        70,
+        -71
+      ],
+      "images": {
+        "active": "dash_attack"
+      }
+    },
+    "tilt_side": {
+      "startup": 5,
+      "active": 3,
+      "recovery": 11,
+      "boxes": [
+        [
+          16,
+          -54,
+          74,
+          42
+        ]
+      ],
+      "damage": 70,
+      "kb": 380,
+      "growth": 95,
+      "dir": [
+        85,
+        -53
+      ],
+      "images": {
+        "active": "tilt_side"
+      }
+    },
+    "tilt_up": {
+      "startup": 5,
+      "active": 5,
+      "recovery": 11,
+      "boxes": [
+        [
+          -17,
+          -117,
+          62,
+          59
+        ]
+      ],
+      "damage": 55,
+      "kb": 400,
+      "growth": 90,
+      "dir": [
+        10,
+        -99
+      ],
+      "images": {
+        "active": "tilt_up"
+      }
+    },
+    "tilt_down": {
+      "startup": 4,
+      "active": 3,
+      "recovery": 10,
+      "boxes": [
+        [
+          14,
+          -22,
+          68,
+          20
+        ]
+      ],
+      "damage": 50,
+      "kb": 340,
+      "growth": 70,
+      "dir": [
+        60,
+        -80
+      ],
+      "images": {
+        "active": "tilt_down"
+      }
+    },
+    "smash_side": {
+      "startup": 11,
+      "active": 3,
+      "recovery": 22,
+      "boxes": [
+        [
+          34,
+          -72,
+          70,
+          52
+        ]
+      ],
+      "damage": 130,
+      "kb": 540,
+      "growth": 180,
+      "dir": [
+        80,
+        -60
+      ],
+      "images": {
+        "active": "smash_side"
+      }
+    },
+    "smash_up": {
+      "startup": 10,
+      "active": 4,
+      "recovery": 21,
+      "boxes": [
+        [
+          -16,
+          -135,
+          74,
+          115
+        ]
+      ],
+      "damage": 120,
+      "kb": 520,
+      "growth": 165,
+      "dir": [
+        10,
+        -99
+      ],
+      "images": {
+        "active": "smash_up"
+      }
+    },
+    "smash_down": {
+      "startup": 9,
+      "active": 6,
+      "wave": {
+        "reach": 100,
+        "height": 22,
+        "sides": 2
+      },
+      "recovery": 20,
+      "boxes": [
+        [
+          -57,
+          -22,
+          114,
+          22
+        ]
+      ],
+      "damage": 110,
+      "kb": 480,
+      "growth": 150,
+      "dir": [
+        70,
+        -71
+      ],
+      "images": {
+        "active": "smash_down"
+      }
+    },
+    "air_neutral": {
+      "startup": 4,
+      "active": 8,
+      "recovery": 10,
+      "boxes": [
+        [
+          -58,
+          -78,
+          116,
+          76
+        ]
+      ],
+      "damage": 55,
+      "kb": 340,
+      "growth": 75,
+      "dir": [
+        75,
+        -66
+      ],
+      "images": {
+        "active": "air_neutral"
+      }
+    },
+    "air_front": {
+      "startup": 6,
+      "active": 4,
+      "recovery": 13,
+      "boxes": [
+        [
+          14,
+          -52,
+          70,
+          50
+        ]
+      ],
+      "damage": 75,
+      "kb": 400,
+      "growth": 105,
+      "dir": [
+        80,
+        -60
+      ],
+      "images": {
+        "active": "air_front"
+      }
+    },
+    "air_back": {
+      "startup": 7,
+      "active": 3,
+      "recovery": 14,
+      "boxes": [
+        [
+          -86,
+          -52,
+          66,
+          42
+        ]
+      ],
+      "damage": 90,
+      "kb": 440,
+      "growth": 125,
+      "dir": [
+        -85,
+        -53
+      ],
+      "images": {
+        "active": "air_back"
+      }
+    },
+    "air_up": {
+      "startup": 5,
+      "active": 4,
+      "recovery": 12,
+      "boxes": [
+        [
+          -37,
+          -125,
+          78,
+          65
+        ]
+      ],
+      "damage": 65,
+      "kb": 400,
+      "growth": 100,
+      "dir": [
+        5,
+        -100
+      ],
+      "images": {
+        "active": "air_up"
+      }
+    },
+    "air_down": {
+      "wave": {
+        "reach": 75,
+        "height": 18,
+        "sides": 2
+      },
+      "startup": 9,
+      "active": 4,
+      "recovery": 17,
+      "boxes": [
+        [
+          -39,
+          -16,
+          78,
+          49
+        ]
+      ],
+      "damage": 90,
+      "kb": 400,
+      "growth": 100,
+      "dir": [
+        15,
+        99
+      ],
+      "images": {
+        "active": "air_down"
+      }
+    },
+    "special": {
+      "startup": 12,
+      "active": 1,
+      "recovery": 20,
+      "damage": 50,
+      "kb": 260,
+      "growth": 40,
+      "dir": [
+        90,
+        -43
+      ],
+      "projectile": {
+        "vx": 1000,
+        "vy": 0,
+        "size": 22,
+        "y": -44,
+        "life": 55
+      },
+      "images": {
+        "active": "special"
+      }
+    },
+    "special_side": {
+      "startup": 9,
+      "active": 10,
+      "recovery": 20,
+      "boxes": [
+        [
+          4,
+          -64,
+          70,
+          60
+        ]
+      ],
+      "damage": 80,
+      "kb": 450,
+      "growth": 105,
+      "dir": [
+        70,
+        -71
+      ],
+      "motion": {
+        "vx": 1500,
+        "vy": -120
+      },
+      "images": {
+        "active": "special_side"
+      }
+    },
+    "special_up": {
+      "startup": 5,
+      "active": 14,
+      "recovery": 10,
+      "boxes": [
+        [
+          -26,
+          -90,
+          54,
+          94
+        ]
+      ],
+      "damage": 60,
+      "kb": 420,
+      "growth": 90,
+      "dir": [
+        30,
+        -95
+      ],
+      "motion": {
+        "vx": 420,
+        "vy": -1800
+      },
+      "helpless": 1,
+      "images": {
+        "active": "special_up"
+      }
+    },
+    "special_down": {
+      "startup": 7,
+      "active": 8,
+      "wave": {
+        "reach": 130,
+        "height": 20,
+        "sides": 2
+      },
+      "recovery": 18,
+      "boxes": [
+        [
+          -53,
+          -13,
+          104,
+          17
+        ]
+      ],
+      "damage": 80,
+      "kb": 460,
+      "growth": 110,
+      "dir": [
+        50,
+        -87
+      ],
+      "images": {
+        "active": "special_down"
+      }
+    },
+    "grab": {
+      "startup": 7,
+      "active": 2,
+      "recovery": 24,
+      "boxes": [
+        [
+          14,
+          -58,
+          48,
+          28
+        ]
+      ],
+      "images": {
+        "active": "grab"
+      }
+    },
+    "throw_front": {
+      "startup": 8,
+      "active": 2,
+      "recovery": 14,
+      "damage": 70,
+      "kb": 480,
+      "growth": 75,
+      "dir": [
+        80,
+        -60
+      ],
+      "images": {
+        "active": "grab"
+      }
+    },
+    "throw_back": {
+      "startup": 8,
+      "active": 2,
+      "recovery": 14,
+      "damage": 80,
+      "kb": 500,
+      "growth": 85,
+      "dir": [
+        -80,
+        -60
+      ],
+      "images": {
+        "active": "grab"
+      }
+    },
+    "throw_up": {
+      "startup": 8,
+      "active": 2,
+      "recovery": 14,
+      "damage": 60,
+      "kb": 520,
+      "growth": 70,
+      "dir": [
+        5,
+        -100
+      ],
+      "images": {
+        "active": "grab"
+      }
+    },
+    "throw_down": {
+      "startup": 10,
+      "active": 2,
+      "recovery": 14,
+      "damage": 60,
+      "kb": 400,
+      "growth": 50,
+      "dir": [
+        40,
+        -92
+      ],
+      "images": {
+        "active": "grab"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "kyarabu",
+  "owner": {
+    "name": "KYARABU"
+  },
+  "plugins": [
+    {
+      "name": "kyarabu",
+      "source": "./",
+      "description": "ブラウザ対戦ゲーム KYARABU のキャラを、絵から当たり判定、検査、.kyara ファイルまでAIに作らせる"
+    }
+  ]
+}

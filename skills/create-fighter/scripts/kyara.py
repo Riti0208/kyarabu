@@ -1,0 +1,737 @@
+"""キャラを検査し、1つの .kyara にまとめる。ゲーム側 (game/kyara/rules.gd, kyara.gd) と同じ結果を出す。
+
+  kyara.py check   <キャラのフォルダ または xxx.kyara>
+  kyara.py preview <キャラのフォルダ> [-o 見本.png]
+  kyara.py pack    <キャラのフォルダ> [-o xxx.kyara]     uid と version を character.json に書き込む
+  kyara.py remix   <xxx.kyara> -o <新しいフォルダ>        改造用に、別のキャラとして展開する
+
+キャラのフォルダ: character.json, images/<名前>.png, sounds/<名前>.wav (任意)
+"""
+import argparse, hashlib, io, json, math, os, re, struct, sys, uuid, wave
+import numpy as np
+from PIL import Image, ImageDraw
+
+MOVES = ("jab dash_attack tilt_side tilt_up tilt_down smash_side smash_up smash_down "
+         "air_neutral air_front air_back air_up air_down special special_side special_up special_down "
+         "grab throw_front throw_back throw_up throw_down").split()
+POSES_REQUIRED = "idle walk jump hurt shield".split()
+POSES_OPTIONAL = "run fall crouch ledge dodge win portrait".split()
+BUDGET, MOVE_COST_MAX, MOVE_COST_MIN, THROW_POWER_MAX = 4600, 340, 20, 200
+SOUND_EVENTS = "join win hurt ko jump final".split()
+SOUND_RATE = 22050
+MAX_SOUND, MAX_SOUND_TOTAL = SOUND_RATE * 2 * 4, SOUND_RATE * 2 * 20
+MAX_IMAGES, MAX_IMAGE_SIZE, MAX_PIXELS, MAX_SHOWN, MAX_ART = 80, 512, 12000000, 300, 260
+IDLE_HEIGHT = (50, 120)
+ALPHA, CELL, NEAR, DIRECT_PERCENT, NEAR_PERCENT, BOX_AREA_MAX = 128, 2, 50, 4, 60, 18000
+BODY = {"weight": (70, 130), "walk": (200, 550), "dash": (400, 950), "air": (300, 700), "jump": (1000, 1700),
+        "air_jumps": (1, 2), "gravity": (45, 90), "fall": (900, 1900)}
+BODY_MORE = {"hover": (20, 150), "wall_jump": (1, 1)}
+TIMING = {"startup": (2, 60), "active": (1, 30), "recovery": (5, 80)}
+POWER = {"damage": (10, 250), "kb": (100, 900), "growth": (0, 250)}
+PROJECTILE = {"vx": (100, 1800), "vy": (-800, 800), "size": (12, 60), "y": (-120, 0), "life": (10, 120)}
+PROJECTILE_MORE = {"gravity": (10, 100), "bounce": (1, 5), "homing": (5, 60), "back": (1, 1), "pierce": (1, 1), "blast": (40, 160)}
+WAVE = {"reach": (60, 180), "height": (12, 60), "sides": (1, 2)}
+MOTION = {"vx": (-1000, 2000), "vy": (-2200, 1500)}
+EFFECTS = "none slash rise thrust burst".split()
+PARTS = {
+    "projectile": PROJECTILE, "motion": MOTION, "wave": WAVE,
+    "trap": {"size": (16, 60), "life": (60, 900), "arm": (10, 120), "blast": (0, 160), "remote": (0, 1)},
+    "charge": {"max": (20, 120), "power": (20, 150), "store": (0, 1)},
+    "armor": {"from": (1, 90), "to": (1, 90), "max": (30, 250)},
+    "counter": {"from": (2, 60), "to": (2, 60), "scale": (100, 200)},
+    "reflect": {"from": (2, 90), "to": (2, 90)},
+    "absorb": {"from": (2, 90), "to": (2, 90), "heal": (30, 150)},
+    "invincible": {"from": (2, 90), "to": (2, 90)},
+    "wind": {"reach": (60, 260), "height": (30, 140), "force": (-300, 300)},
+    "tip": {"from": (50, 140), "scale": (110, 160)},
+}
+SINGLES = {"rehit": (3, 10), "catch": (8, 60), "teleport": (60, 360), "tether": (80, 260),
+           "drain": (10, 100), "recoil": (10, 100), "heal": (20, 150)}
+INFLICT = {"stun": (20, 70), "freeze": (20, 70), "bury": (20, 70), "sleep": (20, 90), "slow": (60, 360), "poison": (60, 600)}
+BUFF = {"power": (120, 600), "speed": (120, 600), "jump": (120, 600), "heavy": (120, 600)}
+FINALS = "rush quake beam storm".split()
+NO_HIT = "teleport reflect absorb wind buff heal".split()
+FORMAT, MAX_BYTES, MAX_JSON = 2, 4 * 1024 * 1024, 64 * 1024
+
+
+def div(a, b):
+    """ゲーム側と同じ、0 に向かって切り捨てる割り算。"""
+    return abs(a) // abs(b) * (1 if (a >= 0) == (b >= 0) else -1)
+
+
+def is_int(v): return type(v) is int
+def is_ints(v, n): return type(v) is list and len(v) == n and all(map(is_int, v))
+def is_id(v, longest): return type(v) is str and re.fullmatch(r"[a-z0-9_]{1,%d}" % longest, v) is not None
+def is_uid(v): return type(v) is str and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", v) is not None
+
+
+def to_ints(v):
+    """整数で表せる数だけ int にし、それ以外は検査で落ちるよう float のまま残す。"""
+    if type(v) in (int, float):
+        return int(v) if math.isfinite(v) and abs(v) < 1e9 and v == math.floor(v) else float(v)
+    if type(v) is dict: return {k: to_ints(x) for k, x in v.items()}
+    if type(v) is list: return [to_ints(x) for x in v]
+    return v
+
+
+# ---- 形と範囲 ----
+
+def keys(d, required, optional, at, e):
+    for k in required:
+        if k not in d: e.append(f"{at}: {k} がありません")
+    for k in d:
+        if k not in required and k not in optional:
+            e.append(f"{at}: {k[:32]} という項目は使えません")
+            if len(e) > 50: return
+
+
+def number(v, low, high, at, e):
+    if not is_int(v): e.append(f"{at} は整数にしてください")
+    elif not low <= v <= high: e.append(f"{at} が {v} です。{low}〜{high} にしてください")
+
+
+def ranges(d, table, at, e):
+    for k, (low, high) in table.items(): number(d[k], low, high, f"{at}: {k}", e)
+
+
+def numbers(d, table, optional, at, e):
+    if type(d) is not dict:
+        e.append(f"{at}: {{}} で書いてください")
+        return False
+    before = len(e)
+    keys(d, table, optional, at, e)
+    if len(e) == before:
+        ranges(d, table, at, e)
+        for k, (low, high) in optional.items():
+            if k in d: number(d[k], low, high, f"{at}: {k}", e)
+    return len(e) == before
+
+
+def label(v, key, low, high, e):
+    if type(v) is not str or not low <= len(v) <= high:
+        e.append(f"{key} は{low}〜{high}字にしてください")
+    elif re.search("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]", v):
+        e.append(f"{key} に使えない文字が入っています")
+
+
+def image_ref(d, v, at, used, e):
+    if type(v) is str and v in d["images"]: used.add(v)
+    else: e.append(f"{at}: 画像 {'<null>' if v is None else '{  }' if v == {} else str(v)[:32]} は images にありません")
+
+
+def check_shape(d):
+    e = []
+    keys(d, "format id name author color scale body images poses moves".split(),
+         "hurt sounds uid version share base final".split(), "character.json", e)
+    if e: return e
+    if not (is_int(d["format"]) and d["format"] == 2): e.append("format は 2 にしてください")
+    if not is_id(d["id"], 24): e.append("id は英小文字・数字・_ の1〜24字にしてください")
+    if "uid" in d and not is_uid(d["uid"]): e.append("uid は手で書かず、行ごと消してください。まとめるときに自動で付きます")
+    if "version" in d: number(d["version"], 1, 9999, "version", e)
+    if "share" in d and not (is_int(d["share"]) and d["share"] in (1, 2)):
+        e.append("share は 1 (もらってよい) か 2 (改造もしてよい) にし、だめなら項目ごと消してください")
+    if "base" in d:
+        b = d["base"]
+        if type(b) is dict and len(b) == 3 and is_uid(b.get("uid")) and "name" in b and "author" in b:
+            label(b["name"], "base.name", 1, 12, e)
+            label(b["author"], "base.author", 0, 24, e)
+        else: e.append("base (改造元) は remix コマンドが書きます。手で書かないでください")
+    label(d["name"], "name", 1, 12, e)
+    label(d["author"], "author", 0, 24, e)
+    if type(d["color"]) is not str or not re.fullmatch(r"#[0-9a-fA-F]{6}", d["color"]): e.append("color は #3fc1ff のように書いてください")
+    number(d["scale"], 10, 100, "scale", e)
+    for k in ("body", "images", "poses", "moves"):
+        if type(d[k]) is not dict: e.append(f"{k} は {{}} で書いてください")
+    if e: return e
+
+    b = d["body"]
+    numbers(b, BODY, BODY_MORE, "body", e)
+    if not e:
+        if b["dash"] < b["walk"]: e.append(f"body: dash {b['dash']} は walk {b['walk']} 以上にしてください")
+        rise = b["jump"] ** 2 // (b["gravity"] * 200)
+        if not 110 <= rise <= 240: e.append(f"body: ジャンプの高さが {rise}px です。110〜240px になるよう jump か gravity を直してください")
+    if not 1 <= len(d["images"]) <= MAX_IMAGES:
+        e.append(f"画像が {len(d['images'])}枚です。1〜{MAX_IMAGES}枚にしてください")
+        return e
+    for name, entry in d["images"].items():
+        if not is_id(name, 32):
+            e.append("画像名は英小文字・数字・_ の1〜32字にしてください")
+            return e
+        if type(entry) is not dict or list(entry) != ["origin"] or not is_ints(entry["origin"], 2):
+            e.append(f'画像 {name}: {{"origin": [x, y]}} の形で書いてください')
+        elif min(entry["origin"]) < 0 or max(entry["origin"]) > MAX_IMAGE_SIZE:
+            e.append(f"画像 {name}: origin {entry['origin']} は 0〜{MAX_IMAGE_SIZE} にしてください")
+    used = set()
+    keys(d["poses"], POSES_REQUIRED, POSES_OPTIONAL, "poses", e)
+    for pose, v in d["poses"].items(): image_ref(d, v, f"poses.{pose[:32]}", used, e)
+    keys(d["moves"], MOVES, [], "moves", e)
+    for name in MOVES:
+        if name in d["moves"]: check_move(name, d["moves"][name], d, used, e)
+    if "final" in d:
+        before, f = len(e), d["final"]
+        if type(f) is dict: keys(f, ["title", "kind", "image"], ["art"], "final", e)
+        else: e.append('final は {"title", "kind", "image"} の形で書いてください')
+        if len(e) == before:
+            label(f["title"], "final title", 1, 12, e)
+            if f["kind"] not in FINALS: e.append(f"final: kind は {' / '.join(FINALS)} のどれかにしてください")
+            image_ref(d, f["image"], "final", used, e)
+            if "art" in f:
+                if type(f["art"]) is str and f["art"] in used: e.append(f"final: art の画像 {f['art'][:32]} は、ほかの場面で使えません")
+                image_ref(d, f["art"], "final art", used, e)
+    for name in d["images"]:
+        if name not in used: e.append(f"画像 {name} はどこからも使われていません。使うか、消してください")
+    if "sounds" in d: check_sounds(d["sounds"], e)
+    if "hurt" in d:
+        h = d["hurt"]
+        if type(h) is not dict or set(h) != set(d["images"]) or not all(type(r) is list and len(r) <= 3 and all(is_ints(x, 4) for x in r) for r in h.values()):
+            e.append("hurt の形が正しくありません")
+    return e
+
+
+def check_sounds(sounds, e):
+    if type(sounds) is not dict or not sounds:
+        e.append('sounds は {"join": "音の名前"} の形で書くか、項目ごと消してください')
+        return
+    keys(sounds, [], MOVES + SOUND_EVENTS, "sounds", e)
+    for event, name in sounds.items():
+        if not is_id(name, 32): e.append(f"sounds.{event[:32]}: 音の名前は英小文字・数字・_ の1〜32字にしてください")
+
+
+def sound_error(pcm):
+    if not pcm or len(pcm) % 2: return "音のデータがありません"
+    if len(pcm) > MAX_SOUND: return "%.1f秒あります。4秒以下にしてください" % (len(pcm) / 2 / SOUND_RATE)
+    return ""
+
+
+def missing_titles(d):
+    return [f"技 {m}: 技名がありません。title に1〜12字で付けてください" for m in MOVES if m.startswith("special") and "title" not in d["moves"][m]]
+
+
+def check_move(name, m, d, used, e):
+    at = "技 " + name
+    if type(m) is not dict:
+        e.append(f"{at}: {{}} で書いてください")
+        return
+    is_throw, is_special = name.startswith("throw_"), name.startswith("special")
+    shoots = is_special and ("projectile" in m or "trap" in m)
+    no_hit = is_special and not shoots and "boxes" not in m and any(k in m for k in NO_HIT)
+    needed = ["startup", "active", "recovery", "images"]
+    if name != "grab" and not no_hit: needed += ["damage", "kb", "growth", "dir"]
+    if not is_throw and not shoots and not no_hit: needed.append("boxes")
+    optional = []
+    if is_special: optional = ["title", "helpless", "boxes", "inflict", "buff", *PARTS, *SINGLES]
+    elif name != "grab" and not is_throw: optional.append("tip")
+    if not is_throw and name != "grab": optional.append("effect")
+    if name.startswith("smash_"): optional += ["wave", "armor"]
+    if name == "air_down": optional.append("wave")
+    before = len(e)
+    keys(m, needed, optional, at, e)
+    if len(e) > before: return
+    ranges(m, TIMING, at, e)
+    if "title" in m: label(m["title"], at + " title", 1, 12, e)
+    if type(m["images"]) is dict:
+        keys(m["images"], ["active"], ["startup", "recovery"], at + " images", e)
+        for part, v in m["images"].items(): image_ref(d, v, f"{at} images.{part[:32]}", used, e)
+    else: e.append(f'{at}: images は {{"active": "画像名"}} の形で書いてください')
+    if "damage" in m:
+        ranges(m, POWER, at, e)
+        v = m["dir"]
+        if not is_ints(v, 2) or max(map(abs, v)) > 100: e.append(f"{at}: dir は -100〜100 の整数2つにしてください")
+        elif not 8100 <= v[0] ** 2 + v[1] ** 2 <= 12100: e.append(f"{at}: dir {v} の長さは 90〜110 にしてください")
+    if "projectile" in m and numbers(m["projectile"], PROJECTILE, PROJECTILE_MORE, at + " projectile", e):
+        far = m["projectile"]["vx"] * m["projectile"]["life"] // 100
+        if far > 900: e.append(f"{at}: 飛び道具が {far}px 飛びます。900px以下になるよう vx か life を減らしてください")
+    if "effect" in m and m["effect"] not in EFFECTS: e.append(f"{at}: effect は {' / '.join(EFFECTS)} のどれかにしてください")
+    if "wave" in m and numbers(m["wave"], WAVE, {}, at + " wave", e) and is_int(m["active"]) and m["active"] < 5 and name != "air_down":
+        e.append(f"{at}: 衝撃波は一瞬で広がると避けられません。active を5以上にしてください")
+    if "motion" in m: numbers(m["motion"], MOTION, {}, at + " motion", e)
+    check_parts(m, at, e)
+    if "helpless" in m and not (is_int(m["helpless"]) and m["helpless"] == 1): e.append(f"{at}: helpless は 1 にするか、項目ごと消してください")
+    if "boxes" in m: check_boxes(name, m["boxes"], at, e)
+    if len(e) > before: return
+    p = power(m)
+    if is_throw:
+        if p > THROW_POWER_MAX: e.append(f"{at}: 威力が {p} です。投げの上限は{THROW_POWER_MAX}なので、damage・kb・growth を下げてください")
+        return
+    startup = 6 if name == "grab" else max(2, div(p - 60, 20))
+    recovery = 20 if name == "grab" else max(5, div(p - 40, 12))
+    if m["startup"] < startup: e.append(f"{at}: 威力{p}に対して startup {m['startup']} は短すぎます。{startup}以上にしてください")
+    if m["recovery"] < recovery: e.append(f"{at}: 威力{p}に対して recovery {m['recovery']} は短すぎます。{recovery}以上にしてください")
+
+
+def check_parts(m, at, e):
+    before = len(e)
+    for k in PARTS:
+        if k in m and k not in ("projectile", "motion", "wave"): numbers(m[k], PARTS[k], {}, f"{at} {k}", e)
+    for k, (low, high) in SINGLES.items():
+        if k in m: number(m[k], low, high, f"{at}: {k}", e)
+    for k, table in (("inflict", INFLICT), ("buff", BUFF)):
+        if k not in m: continue
+        v = m[k]
+        if type(v) is not dict or len(v) != 2 or type(v.get("kind")) is not str or v["kind"] not in table or "time" not in v:
+            e.append(f'{at}: {k} は {{"kind": "{" / ".join(table)}", "time": tick}} の形にしてください')
+        else: number(v["time"], *table[v["kind"]], f"{at}: {k}.time", e)
+    if len(e) > before or not is_int(m["startup"]) or not is_int(m["active"]): return
+    end = m["startup"] + m["active"]
+    for k in ("armor", "reflect", "absorb", "invincible", "counter"):
+        if k in m:
+            last = m["startup"] if k == "counter" else end
+            if m[k]["from"] > m[k]["to"] or m[k]["to"] > last:
+                e.append(f"{at}: {k} は from ≦ to ≦ {last} ({'startup' if k == 'counter' else 'startup + active'}) にしてください")
+    for k in ("counter", "catch", "rehit", "tip", "wave"):
+        if k in m and "boxes" not in m: e.append(f"{at}: {k} には boxes が必要です")
+    for a, b in (("projectile", "trap"), ("teleport", "motion"), ("catch", "rehit"), ("catch", "counter"), ("counter", "charge"), ("counter", "armor"), ("buff", "heal")):
+        if a in m and b in m: e.append(f"{at}: {a} と {b} は一緒に使えません")
+    for k in ("inflict", "drain"):
+        if k in m and "damage" not in m: e.append(f"{at}: {k} には、当てる判定 (boxes・projectile・trap) が必要です")
+    if "rehit" in m and m["active"] <= m["rehit"]: e.append(f"{at}: 連続で当てるには active を rehit ({m['rehit']}) より長くしてください")
+    if "teleport" in m and m["startup"] < 6: e.append(f"{at}: 瞬間移動の startup は6以上にしてください")
+    if "wind" in m and abs(m["wind"]["force"]) < 60: e.append(f"{at}: wind の force は 60以上か -60以下にしてください")
+    if "trap" in m and 0 < m["trap"]["blast"] < 40: e.append(f"{at}: trap の blast は 0 (爆発しない) か 40以上にしてください")
+
+
+def check_boxes(name, boxes, at, e):
+    if type(boxes) is not list or not 1 <= len(boxes) <= 4:
+        e.append(f"{at}: boxes は1〜4個の配列にしてください")
+        return
+    area = 0
+    for i, r in enumerate(boxes, 1):
+        if not is_ints(r, 4):
+            e.append(f"{at}: {i}個目の箱は [x, y, 幅, 高さ] の整数4つにしてください")
+            return
+        x, y, w, h = r
+        if not (8 <= w <= 140 and 8 <= h <= 140):
+            e.append(f"{at}: {i}個目の箱の大きさが {w}x{h} です。各辺 8〜140 にしてください")
+            return
+        if x < -160 or x + w > 160 or y < -190 or y + h > 40:
+            e.append(f"{at}: {i}個目の箱 {r} がはみ出しています。x は -160〜160、y は -190〜40 に収めてください")
+            return
+        if name == "grab" and x + w > 70: e.append(f"{at}: {i}個目の箱が前方 {x + w}px まで届きます。つかみは70px以下にしてください")
+        area += w * h
+    if area > BOX_AREA_MAX: e.append(f"{at}: 箱の面積の合計が {area} です。{BOX_AREA_MAX}以下にしてください")
+
+
+# ---- 強さ ----
+
+def power(m): return m["damage"] + (m["kb"] + m["growth"] * 10) // 20 if "damage" in m else 0
+
+
+def cost(name, m):
+    c = power(m)
+    if name.startswith("throw_"): return c
+    if "boxes" in m:
+        reach = max(max(abs(x), abs(x + w)) for x, y, w, h in m["boxes"])
+        high = max(0, max(-y for x, y, w, h in m["boxes"]))
+        area = sum(w * h for x, y, w, h in m["boxes"])
+        if "wave" in m:
+            v = m["wave"]
+            reach, area = max(reach, v["reach"]), area + v["reach"] * v["height"] * v["sides"]
+        c += max(0, reach - 70) + max(0, high - 90) // 2 + area // 200 + m["active"] * 2
+    if "projectile" in m:
+        p = m["projectile"]
+        c += 80 + p["vx"] * p["life"] // 1000 + p["size"] * 2
+        c += p.get("bounce", 0) * 8 + p.get("homing", 0) + p.get("back", 0) * 35 + p.get("pierce", 0) * 25 + p.get("blast", 0) // 3
+    if "motion" in m:
+        c += abs(m["motion"]["vx"]) * m["active"] // 500 + max(0, -m["motion"]["vy"]) // (20 if "helpless" in m else 10)
+    return max(MOVE_COST_MIN, c + part_cost(m) - m["startup"] * 8 - m["recovery"] * 3)
+
+
+def part_cost(m):
+    c, ticks = 0, lambda k: m[k]["to"] - m[k]["from"] + 1
+    if "trap" in m:
+        t = m["trap"]
+        c += 60 + t["size"] + t["life"] // 15 + t["blast"] // 2 + t["remote"] * 25 - t["arm"] // 2
+    if "charge" in m: c += power(m) * m["charge"]["power"] // 300 + m["charge"]["store"] * 30
+    if "armor" in m: c += ticks("armor") * 2 + m["armor"]["max"] // 5
+    if "counter" in m: c += 40 + ticks("counter") * 4 + m["counter"]["scale"] // 2
+    if "reflect" in m: c += 40 + ticks("reflect") * 2
+    if "absorb" in m: c += 40 + ticks("absorb") * 2 + m["absorb"]["heal"] // 2
+    if "invincible" in m: c += ticks("invincible") * 5
+    if "wind" in m: c += abs(m["wind"]["force"]) * m["active"] // 25 + m["wind"]["reach"] // 5
+    if "tip" in m: c += power(m) * (m["tip"]["scale"] - 100) // 250
+    if "rehit" in m: c += (m["active"] - 1) // m["rehit"] * (10 + m["damage"] // 5)
+    if "catch" in m: c += 60
+    if "teleport" in m: c += m["teleport"] // 2 + (0 if "helpless" in m else 80)
+    if "tether" in m: c += m["tether"] // 4
+    if "drain" in m and "damage" in m: c += m["drain"] * m["damage"] // 100 + 20
+    if "recoil" in m: c -= m["recoil"] // 3
+    if "heal" in m: c += m["heal"] * 2 + 60
+    if "inflict" in m:
+        t = m["inflict"]["time"]
+        c += {"slow": t // 4, "poison": t // 5, "bury": t}.get(m["inflict"]["kind"], t * 5 // 4)
+    if "buff" in m: c += m["buff"]["time"] // 3 + 40
+    return c
+
+
+# ---- 絵 ----
+
+def samples(size, origin, scale):
+    """[最初の格子番号, 各格子の中心にあたる画像px]"""
+    cells = np.arange(-origin * scale // (100 * CELL) - 1, (size - origin) * scale // (100 * CELL) + 2)
+    p = origin + (cells * CELL + CELL // 2) * 100 // scale
+    inside = (p >= 0) & (p < size)
+    return (int(cells[inside][0]) if inside.any() else 0), p[inside]
+
+
+class Trace:
+    """絵を画面px換算の格子に写したもの。端の座標は画面px。"""
+    def __init__(self, alpha, origin, scale):
+        self.x0, xs = samples(alpha.shape[1], origin[0], scale)
+        self.y0, ys = samples(alpha.shape[0], origin[1], scale)
+        self.grid = alpha[np.ix_(ys, xs)] >= ALPHA
+        self.area = int(self.grid.sum())
+        self.left = self.right = self.top = self.bottom = 0
+        rows = np.flatnonzero(self.grid.sum(1) >= 2)
+        if not len(rows):
+            self.area = 0
+            return
+        columns = np.flatnonzero(self.grid.any(0))
+        self.left, self.right = (self.x0 + int(columns[0])) * CELL, (self.x0 + int(columns[-1]) + 1) * CELL
+        self.top, self.bottom = (self.y0 + int(rows[0])) * CELL, (self.y0 + int(rows[-1]) + 1) * CELL
+
+    def hurt(self):
+        out = []
+        if not self.area: return out
+        x_from, x_to = self.left // CELL - self.x0, self.right // CELL - self.x0
+        top = self.top // CELL - self.y0
+        height = self.bottom // CELL - self.y0 - top
+        for band in range(3):
+            y_from, y_to = top + height * band // 3, top + height * (band + 1) // 3
+            columns = self.grid[y_from:y_to, x_from:x_to].sum(0)
+            total = int(columns.sum())
+            if not total: continue
+            trim = total * 8 // 100
+            l = int(np.argmax(np.cumsum(columns) > trim))
+            r = len(columns) - 1 - int(np.argmax(np.cumsum(columns[::-1]) > trim))
+            if r >= l: out.append([(self.x0 + x_from + l) * CELL, (self.y0 + y_from) * CELL, (r - l + 1) * CELL, (y_to - y_from) * CELL])
+        return out
+
+    def cover(self, box):
+        """箱の格子数と、絵に直接重なる数、絵の近くにある数"""
+        if not hasattr(self, "sums"): self.sums = np.pad(self.grid.astype(int).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        h, w = self.grid.shape
+        x = np.arange(box[0] // CELL, (box[0] + box[2] - 1) // CELL + 1) - self.x0
+        y = np.arange(box[1] // CELL, (box[1] + box[3] - 1) // CELL + 1) - self.y0
+        reach = NEAR // CELL
+        x1, x2 = np.clip(x - reach, 0, w), np.clip(x + reach + 1, 0, w)
+        y1, y2 = np.clip(y - reach, 0, h), np.clip(y + reach + 1, 0, h)
+        near = self.sums[np.ix_(y2, x2)] - self.sums[np.ix_(y1, x2)] - self.sums[np.ix_(y2, x1)] + self.sums[np.ix_(y1, x1)] > 0
+        xs, ys = x[(x >= 0) & (x < w)], y[(y >= 0) & (y < h)]
+        return near.size, int(self.grid[np.ix_(ys, xs)].sum()), int(near.sum())
+
+
+def check_art(name, alpha, a, idle_area, scale, e):
+    at, shown = "画像 " + name, max(alpha.shape) * scale // 100
+    if shown > MAX_SHOWN: e.append(f"{at}: 画面上で {shown}px になります。{MAX_SHOWN}px以下になるよう画像か scale を小さくしてください")
+    if not a.area:
+        e.append(f"{at}: 不透明な部分がありません")
+        return
+    w, h = a.right - a.left, a.bottom - a.top
+    if w > MAX_ART or h > MAX_ART: e.append(f"{at}: 絵の大きさが {w}x{h}px です。縦横とも{MAX_ART}px以下にしてください")
+    if a.area * 100 < idle_area * 40: e.append(f"{at}: 絵の面積が idle の{a.area * 100 // max(1, idle_area)}%しかありません。40%以上にしてください")
+    if a.left > 20 or a.right < -20: e.append(f"{at}: 絵が足元の中心から左右に離れすぎています(x={a.left}〜{a.right})。origin を直してください")
+    if abs(a.bottom) > 60: e.append(f"{at}: 絵の下端が y={a.bottom} です。-60〜60 になるよう origin を直してください")
+
+
+def evaluate(d, alphas):
+    """alphas は 名前 -> 画像の不透明度 (縦x横)。形が正しくなければ errors だけが埋まる。"""
+    e = check_shape(d)
+    out = {"errors": e, "hurt": {}, "costs": {}, "body_cost": 0, "total": 0}
+    if e: return out
+    e += [f"画像 {n} がありません" for n in d["images"] if n not in alphas]
+    e += [f"画像 {n} が images に書かれていません" for n in alphas if n not in d["images"]]
+    if e: return out
+    art = {n: Trace(alphas[n], v["origin"], d["scale"]) for n, v in d["images"].items()}
+    idle = art[d["poses"]["idle"]]
+    for name, a in art.items():
+        if d.get("final", {}).get("art") == name:
+            if not a.area: e.append(f"画像 {name}: 不透明な部分がありません")
+        else: check_art(name, alphas[name], a, idle.area, d["scale"], e)
+        out["hurt"][name] = a.hurt()
+    height = idle.bottom - idle.top
+    if not IDLE_HEIGHT[0] <= height <= IDLE_HEIGHT[1]:
+        e.append(f"idle の絵の高さが画面上で {height}px です。{IDLE_HEIGHT[0]}〜{IDLE_HEIGHT[1]}px にしてください(scale で調整できます)")
+    if abs(idle.bottom) > 8: e.append(f"idle の絵の下端が足元から {idle.bottom}px ずれています。8px以内になるよう origin を直してください")
+    if "hurt" in d and d["hurt"] != out["hurt"]: e.append("hurt が画像から計算した値と一致しません。まとめツールで作り直してください")
+    for name in MOVES:
+        m = d["moves"][name]
+        if "boxes" in m:
+            total = direct = 0
+            for i, box in enumerate(m["boxes"], 1):
+                cells, on, near = art[m["images"]["active"]].cover(box)
+                total, direct = total + cells, direct + on
+                if near * 100 < cells * NEAR_PERCENT:
+                    e.append(f"技 {name}: {i}個目の箱 {box} は、絵から{NEAR}px以内の部分が {near * 100 // cells}% しかありません。{NEAR_PERCENT}%以上になるよう、箱を絵に近づけるか縮めてください")
+            if direct * 100 < total * DIRECT_PERCENT:
+                e.append(f"技 {name}: 箱が絵と {direct * 100 // total}% しか重なっていません。{DIRECT_PERCENT}%以上になるよう、武器や拳の位置から始めてください")
+        c = out["costs"][name] = cost(name, m)
+        if c > MOVE_COST_MAX: e.append(f"技 {name}: 強さが {c}点です。1技の上限は{MOVE_COST_MAX}点なので、威力・範囲を下げるか隙を増やしてください")
+    b, moves = d["body"], sum(out["costs"].values())
+    body = b["weight"] * 2 + b["dash"] // 2 + b["walk"] // 3 + b["air"] // 2 + b["jump"] // 10 + (b["air_jumps"] - 1) * 150 + max(0, IDLE_HEIGHT[1] - height) * 5
+    body += b.get("hover", 0) + 50 * b.get("wall_jump", 0)
+    total = out["total"] = body + moves
+    out["body_cost"] = body
+    if total > BUDGET: e.append(f"強さの合計が {total}点です(体 {body}点 + 技 {moves}点)。上限は{BUDGET}点なので、{total - BUDGET}点減らしてください")
+    return out
+
+
+# ---- ファイル ----
+
+PNG_HEAD = b"\x89PNG\r\n\x1a\n"
+
+
+def strip_png(png):
+    """表示に不要な付加情報を落とす。"""
+    out, at = png[:8], 8
+    while at + 12 <= len(png):
+        size = struct.unpack(">I", png[at:at + 4])[0]
+        if png[at + 4:at + 8] in (b"IHDR", b"IDAT", b"IEND"): out += png[at:at + 12 + size]
+        at += 12 + size
+    return out
+
+
+def png_error(png):
+    if len(png) < 45 or png[:8] != PNG_HEAD or png[12:16] != b"IHDR": return "PNGではありません"
+    w, h, depth, color = struct.unpack(">IIBB", png[16:26])
+    if not (1 <= w <= MAX_IMAGE_SIZE and 1 <= h <= MAX_IMAGE_SIZE): return f"大きさが {w}x{h} です。各辺{MAX_IMAGE_SIZE}px以下にしてください"
+    if (depth, color) != (8, 6): return "RGBA 8bit のPNG(透明な背景)にしてください"
+    return ""
+
+
+def alpha_of(png):
+    im = Image.open(io.BytesIO(png))
+    im.load()
+    return np.array(im)[..., 3]
+
+
+class Bad(Exception):
+    """不合格の理由の一覧"""
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f: d = json.load(f)
+    except FileNotFoundError: raise Bad([f"{path} がありません"])
+    except ValueError as x: raise Bad([f"character.json: {x}"])
+    if type(d) is not dict: raise Bad(["character.json は {} で始めてください"])
+    return to_ints(d)
+
+
+def read_wav(path):
+    """モノラル16bit・決まった周波数に変換する。大きすぎる音は下げる。"""
+    try:
+        with wave.open(path) as w: rate, channels, width, raw = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.readframes(w.getnframes())
+    except (wave.Error, EOFError): return b""
+    if width == 1: a = (np.frombuffer(raw, "u1").astype(float) - 128) * 256
+    elif width == 2: a = np.frombuffer(raw, "<i2").astype(float)
+    elif width == 3:
+        b = np.frombuffer(raw, "u1").reshape(-1, 3)
+        a = (b[:, 1].astype(int) | b[:, 2].astype("i1").astype(int) << 8).astype(float)
+    else: a = np.frombuffer(raw, "<i4") / 65536
+    a = a.reshape(-1, channels).mean(1)
+    if not len(a): return b""
+    step = rate / SOUND_RATE
+    start = (np.arange(int(len(a) / step)) * step).astype(int)
+    stop = np.minimum(np.maximum(start + 1, ((np.arange(len(start)) + 1) * step).astype(int)), len(a))
+    sums = np.concatenate([[0], np.cumsum(a)])
+    a = (sums[stop] - sums[start]) / (stop - start)  # 間を平均して折り返し雑音を抑える
+    return (a * min(1, 26000 / max(1, np.abs(a).max(initial=0)))).astype("<i2").tobytes()
+
+
+def load_folder(folder):
+    d = read_json(folder + "/character.json")
+    d.pop("hurt", None)
+    e, pngs, sounds = check_shape(d), {}, {}
+    for name in d["images"] if type(d.get("images")) is dict else ():
+        if not is_id(name, 32): continue
+        path = f"{folder}/images/{name}.png"
+        if not os.path.exists(path):
+            e.append(f"画像 images/{name}.png がありません")
+            continue
+        with open(path, "rb") as f: png = strip_png(f.read())
+        problem = png_error(png)
+        if not problem:
+            try: alpha_of(png)
+            except Exception: problem = "画像データが壊れています"
+        if problem: e.append(f"画像 {name}: {problem}")
+        else: pngs[name] = png
+    for name in d["sounds"].values() if type(d.get("sounds")) is dict else ():
+        if not is_id(name, 32) or name in sounds: continue
+        path = f"{folder}/sounds/{name}.wav"
+        if not os.path.exists(path):
+            e.append(f"音 sounds/{name}.wav がありません")
+            continue
+        sounds[name] = read_wav(path)
+        if sound_error(sounds[name]): e.append(f"音 {name}: {sound_error(sounds[name])}")
+    if e: raise Bad(e)
+    return d, pngs, sounds
+
+
+def build(d, pngs, sounds):
+    """検査して、(ファイルの中身, evaluate の結果) を返す。不合格なら Bad。"""
+    result = evaluate(d, {n: alpha_of(p) for n, p in pngs.items()})
+    e = list(result["errors"])
+    pixels = sum(struct.unpack(">I", p[16:20])[0] * struct.unpack(">I", p[20:24])[0] for p in pngs.values())
+    if pixels > MAX_PIXELS: e.append(f"画像の合計が {pixels // 10000}万画素あります。{MAX_PIXELS // 10000}万画素以下にしてください")
+    if sum(map(len, sounds.values())) > MAX_SOUND_TOTAL: e.append("音の合計が %.1f秒あります。20秒以下にしてください" % (sum(map(len, sounds.values())) / 2 / SOUND_RATE))
+    if not check_shape(d): e += missing_titles(d)
+    text = json.dumps({**d, "hurt": result["hurt"]}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    if len(text) > MAX_JSON: e.append("character.json が大きすぎます")
+    out = b"KYARA" + struct.pack("<BI", FORMAT, len(text)) + text
+    for files in [pngs] + ([sounds] if "sounds" in d else []):
+        out += struct.pack("<H", len(files))
+        for name in sorted(files): out += bytes([len(name)]) + name.encode() + struct.pack("<I", len(files[name])) + files[name]
+    if len(out) > MAX_BYTES: e.append("ファイルが %.1fMB あります。4MB以下にしてください" % (len(out) / 1048576))
+    if e: raise Bad(e)
+    return out, result
+
+
+def unpack(data):
+    """(character.json, 名前->PNG, 名前->PCM)"""
+    try:
+        if data[:5] != b"KYARA": raise Bad(["キャラファイルではありません"])
+        if data[5] != FORMAT: raise Bad(["対応していない版のキャラファイルです"])
+        at = 10 + struct.unpack("<I", data[6:10])[0]
+        d, parts = to_ints(json.loads(data[10:at])), []
+        for _ in range(2 if "sounds" in d else 1):
+            files = {}
+            count, at = struct.unpack("<H", data[at:at + 2])[0], at + 2
+            for _ in range(count):
+                name = data[at + 1:at + 1 + data[at]].decode("ascii")
+                at += 1 + data[at]
+                size = struct.unpack("<I", data[at:at + 4])[0]
+                files[name], at = data[at + 4:at + 4 + size], at + 4 + size
+            parts.append(files)
+        if at != len(data) or not all(is_id(n, 32) for files in parts for n in files): raise ValueError
+    except (ValueError, IndexError, struct.error, UnicodeDecodeError): raise Bad(["ファイルが壊れています"])
+    return d, parts[0], parts[1] if len(parts) > 1 else {}
+
+
+def verify(d, pngs, sounds):
+    e = [f"画像 {n}: {png_error(p)}" for n, p in pngs.items() if png_error(p)]
+    if e: raise Bad(e)
+    return build(d, pngs, sounds)
+
+
+def report(d, pngs, sounds, data, result):
+    print(f"{d['name']} ({d['id']})  {len(data) / 1048576:.2f}MB  画像{len(pngs)}枚")
+    print(f"版 v{d.get('version', 1)}  作者 {d['author'] or '(なし)'}  配布 {('しない', 'OK', 'OK(改造も)')[d.get('share', 0)]}  uid {d.get('uid', '(まとめるときに付く)')}")
+    if "base" in d: print(f"改造元 {d['base']['name']} (作者 {d['base']['author']})")
+    for event, name in d.get("sounds", {}).items(): print(f"音 {event}: {name} ({len(sounds[name]) / 2 / SOUND_RATE:.1f}秒)")
+    print("必殺技 " + " / ".join(d["moves"][m]["title"] for m in MOVES if m.startswith("special")))
+    print(f"強さ {result['total']} / {BUDGET}点  (体 {result['body_cost']}点)")
+    print("  " + "  ".join(f"{m} {c}" for m, c in result["costs"].items()))
+    print("合格")
+
+
+def cmd_check(args):
+    if os.path.isdir(args.target): d, pngs, sounds = load_folder(args.target)
+    elif os.path.exists(args.target):
+        with open(args.target, "rb") as f: d, pngs, sounds = unpack(f.read())
+    else: raise Bad([f"{args.target} がありません"])
+    report(d, pngs, sounds, *verify(d, pngs, sounds))
+
+
+def cmd_pack(args):
+    out = args.out or args.target + ".kyara"
+    path = args.target + "/character.json"
+    d, pngs, sounds = load_folder(args.target)
+    data, _ = build(d, pngs, sounds)
+    with open(path, encoding="utf-8") as f: text = before = f.read()
+    insert = lambda text, line: text.replace("{", "{\n  " + line + ",", 1)
+    if "uid" in d:
+        # コピーして作ったキャラが、もとのキャラと同じものとして扱われるのを防ぐ
+        home = os.path.dirname(os.path.abspath(args.target))
+        for other in sorted(os.listdir(home)):
+            file = f"{home}/{other}/character.json"
+            if os.path.exists(file) and not os.path.samefile(file, path):
+                try: o = read_json(file)
+                except Bad: continue
+                if o.get("uid") == d["uid"] and o.get("id") != d["id"]: raise Bad([f"uid が {other} と同じです。コピーして作ったキャラなら、uid と version の行を消してください"])
+    else: text = insert(text, f'"uid": "{uuid.uuid4()}"')
+    if "version" not in d: text = insert(text, '"version": 1')
+    elif "uid" in d and os.path.exists(out):
+        with open(out, "rb") as f: old_data = f.read()
+        try: old = unpack(old_data)[0]
+        except Bad: old = {}
+        if old.get("uid") == d["uid"] and old.get("version") == d["version"] and old_data != data:
+            text = re.sub(r'"version"\s*:\s*\d+', f'"version": {d["version"] + 1}', text, count=1)
+            print(f"中身が変わったので v{d['version'] + 1} にしました")
+    if text != before:
+        json.loads(text)
+        with open(path, "w", encoding="utf-8") as f: f.write(text)
+        d, pngs, sounds = load_folder(args.target)
+    data, result = build(d, pngs, sounds)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "wb") as f: f.write(data)
+    report(d, pngs, sounds, data, result)
+    print("書き出し:", os.path.abspath(out))
+
+
+def cmd_remix(args):
+    if not args.out: raise Bad(["-o で新しいフォルダを指定してください"])
+    if not os.path.exists(args.target): raise Bad([f"{args.target} がありません"])
+    with open(args.target, "rb") as f: d, pngs, sounds = unpack(f.read())
+    verify(d, pngs, sounds)
+    name = os.path.basename(os.path.abspath(args.out))
+    if d.get("share") != 2: raise Bad([f"{d['name']} の作者は改造を許可していません (share が 2 ではない)"])
+    if "uid" not in d: raise Bad(["uid のない古いファイルです。作者にまとめ直してもらってください"])
+    if os.path.exists(args.out): raise Bad([f"{args.out} はすでにあります。別の名前にしてください"])
+    if not is_id(name, 24): raise Bad(["フォルダ名がそのまま id になります。英小文字・数字・_ の1〜24字にしてください"])
+    os.makedirs(args.out + "/images")
+    for n, png in pngs.items():
+        with open(f"{args.out}/images/{n}.png", "wb") as f: f.write(png)
+    if sounds: os.makedirs(args.out + "/sounds")
+    for n, pcm in sounds.items():
+        with wave.open(f"{args.out}/sounds/{n}.wav", "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SOUND_RATE); w.writeframes(pcm)
+    base = {k: d[k] for k in ("uid", "name", "author")}
+    for k in ("uid", "version", "share", "hurt"): d.pop(k, None)
+    d.update(base=base, id=name, author="")
+    with open(args.out + "/character.json", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
+    print(f"{base['name']} をもとに {args.out} を作りました。character.json の name と author を自分のものに変えてください")
+
+
+def cmd_preview(args):
+    """1段目はポーズ、以降は技。赤=攻撃判定、青=やられ判定、白=足元と地面。不合格でも描く。"""
+    d, pngs, _ = load_folder(args.target)
+    hurt = evaluate(d, {n: alpha_of(p) for n, p in pngs.items()})["hurt"]
+    W, H, COLUMNS = 330, 300, 6
+    tiles = [(p, n, []) for p, n in d["poses"].items()]
+    tiles += [None] * (-len(tiles) % COLUMNS)
+    tiles += [(m, d["moves"][m]["images"]["active"], d["moves"][m].get("boxes", [])) for m in MOVES]
+    if "final" in d: tiles.append(("final", d["final"]["image"], []))
+    sheet = Image.new("RGBA", (W * COLUMNS, H * -(-len(tiles) // COLUMNS)), "#2a2e52")
+    for i, tile in enumerate(tiles):
+        if not tile: continue
+        title, name, boxes = tile
+        cell, fx, fy, s = Image.new("RGBA", (W, H), "#2a2e52"), W // 2, 220, d["scale"] / 100
+        im = Image.open(io.BytesIO(pngs[name])).convert("RGBA")
+        im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+        draw = ImageDraw.Draw(cell)
+        draw.line((0, fy, W, fy), "white")
+        ox, oy = d["images"][name]["origin"]
+        cell.paste(im, (round(fx - ox * s), round(fy - oy * s)), im)
+        for rects, color in ((hurt.get(name, []), "#4db8ff"), (boxes, "#ff3b4e")):
+            for x, y, w, h in rects: draw.rectangle((fx + x, fy + y, fx + x + w - 1, fy + y + h - 1), outline=color, width=2)
+        draw.rectangle((fx - 2, fy - 2, fx + 2, fy + 2), "white")
+        draw.rectangle((0, 0, W - 1, H - 1), outline="#555b8f", width=2)
+        draw.text((8, 6), title, "white")
+        sheet.paste(cell, (i % COLUMNS * W, i // COLUMNS * H))
+    out = args.out or args.target + "-preview.png"
+    sheet.convert("RGB").save(out)
+    print("書き出し:", os.path.abspath(out))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=["check", "preview", "pack", "remix"])
+    p.add_argument("target")
+    p.add_argument("-o", dest="out")
+    args = p.parse_args()
+    args.target = args.target.rstrip("/")
+    try: globals()["cmd_" + args.command](args)
+    except Bad as x:
+        errors = x.args[0]
+        print(f"不合格 ({len(errors)}件)\n" + "\n".join("  - " + e for e in errors))
+        sys.exit(1)
