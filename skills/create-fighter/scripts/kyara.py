@@ -20,7 +20,7 @@ POSES_OPTIONAL = "run fall crouch ledge dodge win portrait splat entrance".split
 POSES_FREE = ("splat", "entrance")  # 演出だけの絵
 ENTRANCES = "drop smoke rise light dash".split()
 BUDGET, MOVE_COST_MAX, MOVE_COST_MIN, THROW_POWER_MAX = 4600, 340, 20, 200
-SOUND_EVENTS = "join win hurt ko jump final".split()
+SOUND_EVENTS = "join win hurt ko jump final show_1 show_2 show_3".split()
 SOUND_RATE = 22050
 MAX_SOUND, MAX_SOUND_TOTAL = SOUND_RATE * 2 * 4, SOUND_RATE * 2 * 20
 MAX_IMAGES, MAX_IMAGE_SIZE, MAX_PIXELS, MAX_SHOWN, MAX_ART = 80, 512, 12000000, 300, 260
@@ -53,9 +53,43 @@ SINGLES = {"rehit": (3, 10), "catch": (8, 60), "teleport": (60, 360), "tether": 
 INFLICT = {"stun": (20, 70), "freeze": (20, 70), "bury": (20, 70), "sleep": (20, 90), "slow": (60, 360), "poison": (60, 600)}
 BUFF = {"power": (120, 600), "speed": (120, 600), "jump": (120, 600), "heavy": (120, 600)}
 EFFECT_PERCENT = 30
-FINALS = {"rush": 300, "quake": 300, "beam": 300, "storm": 300, "shot": 310, "fly": 320, "doom": 320, "aim": 340}
+FINALS = {"rush": 300, "quake": 300, "beam": 300, "storm": 300, "shot": 310, "fly": 320, "doom": 320, "aim": 340, "free": 300}
 FINAL_MOVING = "rush shot fly aim".split()
 FINAL_TUNE = {"power": (50, 160), "size": (60, 160), "speed": (60, 160), "delay": (0, 40)}
+FREE_HITS, FREE_MOVES, FREE_LAST, FREE_WARN, FREE_SPEED, FREE_AREA, FREE_SIZE_MIN = 12, 4, 200, 18, 40, 1600, 60
+FREE_HIT = {"at": (10, 200), "time": (1, 40), "x": (-700, 700), "y": (-600, 100), "w": (40, 1400), "h": (40, 500)}
+FREE_MOVE = {"at": (1, 200), "time": (4, 60), "dx": (-500, 500), "dy": (-500, 500)}
+FREE_PLACES = "self foe stage".split()
+FINAL_CUT, SHOW_MAX, SHOW_FLASHES = (40, 150), 40, 4
+SHOW_ON = "cut start blow".split()
+SHOW_PLACES = "self foe area stage".split()
+SHOW_SHAPES = "cross star sword petal orb feather".split()
+SHOW_SOUNDS = "bell charge boom launch slash holy thunder show_1 show_2 show_3".split()
+SHOW_NUMBERS = {"at": [-60, 220], "time": [1, 220], "x": [-640, 640], "y": [-640, 640], "dx": [-1200, 1200], "dy": [-1200, 1200],
+                "size": [10, 1200], "to": [10, 1200], "wide": [40, 1400], "turn": [-1440, 1440], "power": [10, 100], "count": [1, 40]}
+SHOW = {
+    "title": [[], []],
+    "face": [["image"], ["x", "y", "size", "color"]],
+    "text": [["text"], ["x", "y", "size", "color"]],
+    "dark": [[], ["power", "color"]],
+    "flash": [[], ["power", "color"]],
+    "lines": [[], ["power", "color"]],
+    "shake": [[], ["power"]],
+    "zoom": [[], ["power"]],
+    "sound": [["name"], []],
+    "pose": [["image"], []],
+    "image": [["place", "size"], ["image", "shape", "x", "y", "dx", "dy", "to", "turn", "color"]],
+    "rain": [["place", "size", "count"], ["image", "shape", "wide", "color"]],
+    "circle": [["place", "size"], ["x", "y", "color"]],
+    "halo": [["place", "size"], ["x", "y", "color"]],
+    "pillar": [["place", "size"], ["x", "y", "color"]],
+    "burst": [["place", "size"], ["x", "y", "color"]],
+    "ring": [["place", "size"], ["x", "y", "color", "count"]],
+    "sparks": [["place", "size", "count"], ["x", "y", "color"]],
+    "gather": [["place", "size", "count"], ["x", "y", "color"]],
+    "slash": [["place", "size", "count"], ["x", "y", "color"]],
+    "bolt": [["place", "size", "count"], ["x", "y", "color"]],
+}
 NO_HIT = "teleport reflect absorb wind buff heal".split()
 FORMAT, MAX_BYTES, MAX_JSON = 2, 4 * 1024 * 1024, 64 * 1024
 
@@ -177,14 +211,19 @@ def check_shape(d):
         if name in d["moves"]: check_move(name, d["moves"][name], d, used, e)
     if "final" in d:
         before, f = len(e), d["final"]
-        if type(f) is dict: keys(f, ["title", "kind", "image"], ["about", "art", "effect", *FINAL_TUNE], "final", e)
+        if type(f) is dict: keys(f, ["title", "kind", "image"], ["about", "art", "effect", "cut", "color", "show", "hits", "moves", *FINAL_TUNE], "final", e)
         else: e.append('final は {"title", "kind", "image"} の形で書いてください')
         if len(e) == before:
             label(f["title"], "final title", 1, 12, e)
             if "about" in f: label(f["about"], "final about", 1, ABOUT_MAX, e)
             if type(f["kind"]) is not str or f["kind"] not in FINALS: e.append(f"final: kind は {' / '.join(FINALS)} のどれかにしてください")
-            else: check_final_tune(f, e)
+            elif f["kind"] != "free" and ("hits" in f or "moves" in f): e.append("final: hits と moves を書けるのは、kind が free のときだけです")
+            elif f["kind"] != "free" or check_free(f, e): check_final_tune(f, e)
             image_ref(d, f["image"], "final", used, e)
+            if "color" in f and not (type(f["color"]) is str and re.fullmatch(r"#[0-9a-fA-F]{6}", f["color"])): e.append("final: color は #3fc1ff のように書いてください")
+            if "cut" in f: number(f["cut"], *FINAL_CUT, "final: cut", e)
+            if "show" in f: check_show(f["show"], e)
+            for name in cue_images(d, True): image_ref(d, name, "final show", used, e)
             if "art" in f:
                 if type(f["art"]) is str and f["art"] in used: e.append(f"final: art の画像 {f['art'][:32]} は、ほかの場面で使えません")
                 image_ref(d, f["art"], "final art", used, e)
@@ -197,6 +236,7 @@ def check_shape(d):
     for at, v, _ in effects(d):
         if type(v) is str and v in used: e.append(f"{at} の画像 {v[:32]} は、ほかの場面で使えません")
         image_ref(d, v, at, drawn, e)
+    for name in cue_images(d, False): image_ref(d, name, "final show", drawn, e)  # 体の絵や art と同じでもよい
     used |= drawn
     for name in d["images"]:
         if name not in used: e.append(f"画像 {name} はどこからも使われていません。使うか、消してください")
@@ -220,6 +260,108 @@ def effects(d):
     return out
 
 
+def check_show(show, e):
+    """切りふだの演出。見た目だけで、判定には影響しない。"""
+    if type(show) is not list or not 1 <= len(show) <= SHOW_MAX:
+        e.append(f"final show は [] の中に、合図を1〜{SHOW_MAX}個書いてください")
+        return
+    count = {"title": 0, "flash": 0}
+    for i, c in enumerate(show, 1):
+        at = f"final show の{i}個目"
+        if type(c) is not dict or type(c.get("do")) is not str or c["do"] not in SHOW:
+            e.append(f"{at}: do は {' / '.join(SHOW)} のどれかにしてください")
+            continue
+        before, do = len(e), c["do"]
+        keys(c, ["do", "at", "time", *SHOW[do][0]], ["on", *SHOW[do][1]], at, e)
+        if len(e) > before: continue
+        for k, (low, high) in SHOW_NUMBERS.items():
+            if k in c: number(c[k], low, high, f"{at}: {k}", e)
+        for k, words in (("on", SHOW_ON), ("place", SHOW_PLACES), ("shape", SHOW_SHAPES), ("name", SHOW_SOUNDS)):
+            if k in c and not (type(c[k]) is str and c[k] in words): e.append(f"{at}: {k} は {' / '.join(words)} のどれかにしてください")
+        if "color" in c and not (type(c["color"]) is str and re.fullmatch(r"#[0-9a-fA-F]{6}", c["color"])): e.append(f"{at}: color は #3fc1ff のように書いてください")
+        if "text" in c: label(c["text"], at + " text", 1, 12, e)
+        if "image" in c and type(c["image"]) is not str: e.append(f"{at}: image は画像名にしてください")
+        if do in ("image", "rain") and ("image" in c) == ("shape" in c): e.append(f"{at}: image か shape のどちらか1つを書いてください")
+        if len(e) > before: continue
+        on = c.get("on", "start")
+        if c["at"] < 0 and on != "blow": e.append(f"{at}: at を0より小さくできるのは、on が blow のときだけです")
+        if do in ("face", "title") and on != "cut": e.append(f"{at}: {do} は on を cut にしてください")
+        if do in count: count[do] += 1
+    if count["title"] > 1: e.append("final show: title は1個までにしてください")
+    if count["flash"] > SHOW_FLASHES: e.append(f"final show: flash は{SHOW_FLASHES}個までにしてください")
+
+
+def cue_images(d, posed):
+    """演出の合図が使う画像名のうち、体の姿 (pose) か、それ以外か。"""
+    f = d.get("final")
+    show = f.get("show") if type(f) is dict else None
+    return [c["image"] for c in show if type(c) is dict and type(c.get("image")) is str and type(c.get("do")) is str and (c["do"] == "pose") == posed] if type(show) is list else []
+
+
+def bodies(d):
+    """体の姿として使う画像名。演出にも使っていても、大きさの検査を免除しない。"""
+    return {*cue_images(d, True), *(v for p, v in d["poses"].items() if p not in POSES_FREE), *([d["final"]["image"]] if "final" in d else []),
+            *(v for m in MOVES for part, v in d["moves"][m]["images"].items() if part not in ("shot", "boom"))}
+
+
+def check_steps(steps, most, table, more, at, e):
+    """決まった順に並んだ、重ならない区間か。"""
+    if type(steps) is not list or not 1 <= len(steps) <= most:
+        e.append(f"{at} は [] の中に、1〜{most}個書いてください")
+        return False
+    before, free = len(e), 0
+    for i, s in enumerate(steps, 1):
+        here, bad = f"{at} の{i}個目", len(e)
+        if type(s) is not dict:
+            e.append(f"{here}: {{}} で書いてください")
+            continue
+        keys(s, [*table, *more], [], here, e)
+        if len(e) > bad: continue
+        ranges(s, table, here, e)
+        if len(e) > bad: continue
+        if s["at"] < free: e.append(f"{here}: 前のものが終わる前に始まっています。at を {free} 以上にしてください")
+        free = s["at"] + s["time"]
+    return len(e) == before
+
+
+def check_free(f, e):
+    before = len(e)
+    if "size" in f: e.append("final: free に size は使えません。広さは hits から計算します")
+    if "hits" not in f: e.append("final: free には hits が必要です")
+    elif check_steps(f["hits"], FREE_HITS, FREE_HIT, ["place"], "final hits", e):
+        ready = 0
+        for i, h in enumerate(f["hits"], 1):
+            if type(h["place"]) is not str or h["place"] not in FREE_PLACES: e.append(f"final hits の{i}個目: place は {' / '.join(FREE_PLACES)} のどれかにしてください")
+            elif h["place"] == "foe":
+                if h["at"] - FREE_WARN < max(1, ready): e.append(f"final hits の{i}個目: 相手を狙う攻撃は、予告のため at を {max(1, ready) + FREE_WARN} 以上にしてください")
+                ready = h["at"] + h["time"]
+        if f["hits"][-1]["at"] + f["hits"][-1]["time"] > FREE_LAST: e.append(f"final hits: 最後の攻撃は {FREE_LAST} tick までに終わらせてください")
+    if "moves" in f and check_steps(f["moves"], FREE_MOVES, FREE_MOVE, [], "final moves", e):
+        for i, m in enumerate(f["moves"], 1):
+            if max(abs(m["dx"]), abs(m["dy"])) > m["time"] * FREE_SPEED: e.append(f"final moves の{i}個目: 速すぎます。1tick に {FREE_SPEED}px までにしてください")
+    return len(e) == before
+
+
+def free_size(f):
+    """free の攻撃の広さ。100 が storm や beam と同じくらい。"""
+    total = 0
+    for place in FREE_PLACES:
+        hits = [h for h in f["hits"] if h["place"] == place]
+        if not hits: continue
+        if place == "foe":  # 相手を追うので、同じ広さでも当たりやすい
+            total += max(h["w"] * h["h"] for h in hits) * 3 // 2
+            continue
+        moves, xs, ys = f.get("moves", []) if place == "self" else [], [], []
+        for h in hits:  # 移動しながらの攻撃は、通り道も広さに入れる
+            start, stop = h["at"], h["at"] + h["time"]
+            for t in [start, stop, *(min(max(v, start), stop) for m in moves for v in (m["at"], m["at"] + m["time"]))]:
+                dx, dy = (sum(div(m[k] * min(max(t - m["at"], 0), m["time"]), m["time"]) for m in moves) for k in ("dx", "dy"))
+                xs += [dx + h["x"] - h["w"] // 2, dx + h["x"] - h["w"] // 2 + h["w"]]
+                ys += [dy + h["y"] - h["h"], dy + h["y"]]
+        total += (max(xs) - min(xs)) * (max(ys) - min(ys))
+    return max(FREE_SIZE_MIN, total // FREE_AREA)
+
+
 def check_final_tune(f, e):
     before = len(e)
     for k, (low, high) in FINAL_TUNE.items():
@@ -227,6 +369,10 @@ def check_final_tune(f, e):
     if "speed" in f and f["kind"] not in FINAL_MOVING: e.append(f"final: {f['kind']} に speed は使えません")
     if len(e) > before: return
     total, limit = sum(f.get(k, 100) for k in ("power", "size", "speed")), FINALS[f["kind"]] + f.get("delay", 0)
+    if f["kind"] == "free":
+        power, size = f.get("power", 100), free_size(f)
+        if power + size > limit - 100: e.append(f"final: power {power} と攻撃の広さ {size} の合計が {power + size} です。{limit - 100} 以下にしてください(攻撃を小さくするか、delay を増やしてください)")
+        return
     if total > limit: e.append(f"final: power + size + speed が {total} です。{limit} 以下にしてください(書かない項目は100。delay を増やすと上限が上がります)")
 
 
@@ -500,7 +646,7 @@ def evaluate(d, alphas):
     if e: return out
     art = {n: Trace(alphas[n], v["origin"], d["scale"]) for n, v in d["images"].items()}
     idle = art[d["poses"]["idle"]]
-    free = {d.get("final", {}).get("art"), *(d["poses"].get(p) for p in POSES_FREE), *(v for _, v, _ in effects(d))}  # 体の絵ではないもの
+    free = {d.get("final", {}).get("art"), *(d["poses"].get(p) for p in POSES_FREE), *(v for _, v, _ in effects(d)), *(set(cue_images(d, False)) - bodies(d))}  # 体の絵ではないもの
     for name, a in art.items():
         if name in free:
             if not a.area: e.append(f"画像 {name}: 不透明な部分がありません")
@@ -685,6 +831,8 @@ def report(d, pngs, sounds, data, result):
     for event, name in d.get("sounds", {}).items(): print(f"音 {event}: {name} ({len(sounds[name]) / 2 / SOUND_RATE:.1f}秒)")
     print("必殺技 " + " / ".join(d["moves"][m]["title"] for m in MOVES if m.startswith("special")))
     print(f"強さ {result['total']} / {BUDGET}点  (体 {result['body_cost']}点)")
+    f = d.get("final", {})
+    if f.get("kind") == "free" and not result["errors"]: print(f"切りふだ power {f.get('power', 100)} + 攻撃の広さ {free_size(f)} / {200 + f.get('delay', 0)}")
     print("  " + "  ".join(f"{m} {c}" for m, c in result["costs"].items()))
     print("合格")
 

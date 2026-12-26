@@ -8,7 +8,7 @@ description: ブラウザ対戦ゲーム KYARABU で使えるオリジナルマ�
 (Windows PowerShell: read these files with `Get-Content -Encoding UTF8`.)
 
 **良いマップ = 一目で足場が分かり、主役の仕掛けが1つはっきりしていて、危険は必ず避けられ、検査に合格した `.kymap` 1個。**
-ゲーム: https://kyarabu.riti0208daichizaki.workers.dev (「+ 追加」で読み込み、ロビー上の「マップ: 〇〇」ボタンで選ぶ)
+ゲーム: https://riti0208.com/kyarabu/ (「+ 追加」で読み込み、ロビー上の「マップ: 〇〇」ボタンで選ぶ)
 
 原則:
 1. 項目と範囲は `references/format.md` と `scripts/schema.json` だけを正とする。記憶で書かない。
