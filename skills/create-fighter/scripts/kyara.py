@@ -10,6 +10,7 @@
 import argparse, hashlib, io, json, math, os, re, struct, sys, uuid, wave
 import numpy as np
 from PIL import Image, ImageDraw
+for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")  # Windows の既定では日本語で止まる
 
 MOVES = ("jab dash_attack tilt_side tilt_up tilt_down smash_side smash_up smash_down "
          "air_neutral air_front air_back air_up air_down special special_side special_up special_down "
@@ -732,7 +733,7 @@ if __name__ == "__main__":
     p.add_argument("target")
     p.add_argument("-o", dest="out")
     args = p.parse_args()
-    args.target = args.target.rstrip("/")
+    args.target = args.target.rstrip("/\\")
     try: globals()["cmd_" + args.command](args)
     except Bad as x:
         errors = x.args[0]

@@ -5,6 +5,8 @@ description: ブラウザ対戦ゲーム KYARABU で使えるオリジナルキ�
 
 # create-fighter
 
+(Windows PowerShell: read these files with `Get-Content -Encoding UTF8`.)
+
 **良いキャラ = 全部の絵が同じ人物・同じ体格に見え、赤い判定が見た目の攻撃部分から十分な距離まで伸び、検査に合格した `.kyara` 1個。**
 ゲーム: https://kyarabu.riti0208daichizaki.workers.dev (できたファイルを「+ 追加」で読み込むと参戦できる)
 
@@ -27,12 +29,25 @@ kyarabu/.py/bin/pip install -q -r "$S/requirements.txt"
 PY=kyarabu/.py/bin/python
 ```
 
+Windows の PowerShell では、代わりにこちらを使う:
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$SKILL = "C:\path\to\create-fighter"   # この SKILL.md があるフォルダの絶対パスに書き換える
+$ID = "your_id"                         # 必ず書き換える。英小文字・数字・_
+$S = "$SKILL/scripts"; $R = "$SKILL/references"; $C = "kyarabu/$ID"; $W = "kyarabu/work/$ID"
+New-Item -ItemType Directory -Force $W | Out-Null
+if (-not (Test-Path kyarabu/.py)) { python -m venv kyarabu/.py }   # python がなければ py -3
+$PY = "./kyarabu/.py/Scripts/python.exe"
+& $PY -m pip install -q -r "$S/requirements.txt"
+```
+以降のコマンドは、**PowerShell では先頭に `& ` を付ける**(例: `& $PY "$S/kyara.py" check "$C"`)。変数名は同じ。
+
 `$C` がキャラの元データ(`character.json` と `images/`)、`$W` が作業用。**コマンドを実行するたびに変数が消える環境では、毎回先頭で設定し直す**(空のまま実行すると別の場所に書き込む)。
 `$C` がすでにあるなら、別のキャラを上書きしないよう中を確認する。
 
 画像生成の手段は、上から順に使えるものを選ぶ。どれもなければ、**絵を作り始める前に**ユーザーに伝えて止まる。
 1. 自分に画像生成ツールがある(Codex など): それを使う
-2. `codex` コマンドがある: `$S/codex_sheet.sh` を使う
+2. `codex` コマンドがある: `$S/codex_sheet.py` を使う
 3. ほかの画像生成ツールやMCPがある: `references/poses.md` の条件を守って使う
 
 ## 手順(順番どおり。省略しない)
@@ -45,10 +60,10 @@ PY=kyarabu/.py/bin/python
 
 自分に画像生成ツールがあるなら、`references/poses.md` の文で直接作り、`$W` に保存する。`codex` コマンドを使うなら:
 ```sh
-"$S/codex_sheet.sh" ref "$W" "a small light wind ninja boy, ..."
-"$S/codex_sheet.sh" sheet "$W" a "(1) idle ...; (2) ..." &    # 5枚は同時に実行してよい。1枚2分前後かかるので、制限時間は10分にする
-wait
+$PY "$S/codex_sheet.py" ref "$W" "a small light wind ninja boy, ..."
+$PY "$S/codex_sheet.py" sheet "$W" a "(1) idle ...; (2) ..." b "(1) ...; (2) ..."
 ```
+`sheet` は「名前 説明」を何組でも並べられ、同時に作る。1枚2分前後かかるので、制限時間は10分にする。説明の中で `"` は使わない。
 
 ### 3. 絵を選び、位置を測る
 `$PY "$S/sprites.py" view "$W/a.png"` を全部の表で実行し、`-view.png` を**開いて見る**。

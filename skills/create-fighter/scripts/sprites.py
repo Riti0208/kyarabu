@@ -10,6 +10,7 @@ import argparse, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
+for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")  # Windows の既定では日本語で止まる
 
 BACKDROP = (120, 140, 110, 255)
 IDLE_PIXELS = 220   # 書き出す idle の高さ(画像px)。表示の約2.7倍あるので拡大画面でも粗くない
@@ -63,7 +64,7 @@ def write_json(path, data):
     squash = lambda m: re.sub(r"\s+", " ", m[0]).replace("[ ", "[").replace(" ]", "]").replace("{ ", "{").replace(" }", "}")
     text = re.sub(r"\[[^\[\]{}]*\]", squash, text)
     text = re.sub(r"\{[^{}]*\}", squash, text)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text + "\n")
 
 
@@ -94,7 +95,7 @@ def view(args):
 
 
 def cut(args):
-    with open(args.cells) as f:
+    with open(args.cells, encoding="utf-8") as f:
         conf = json.load(f)
     base_dir = os.path.dirname(os.path.abspath(args.cells))
     grid = parse_grid(conf.get("grid", "3x2"))
@@ -139,9 +140,9 @@ def cut(args):
 
     path = args.character + "/character.json"
     if os.path.exists(path):
-        with open(path) as f: data = json.load(f)
+        with open(path, encoding="utf-8") as f: data = json.load(f)
     elif args.base:
-        with open(args.base) as f: data = json.load(f)
+        with open(args.base, encoding="utf-8") as f: data = json.load(f)
         for key in ("uid", "version", "share", "base"): data.pop(key, None)
         data["id"] = os.path.basename(os.path.abspath(args.character))
         for move, m in data["moves"].items():
@@ -160,7 +161,7 @@ def cut(args):
 
 
 def grid(args):
-    with open(args.character + "/character.json") as f:
+    with open(args.character + "/character.json", encoding="utf-8") as f:
         data = json.load(f)
     os.makedirs(args.out, exist_ok=True)
     zoom, names = 3, list(data["images"])

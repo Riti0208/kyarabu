@@ -1,0 +1,35 @@
+name: Windows
+on: [push, workflow_dispatch]
+permissions: { contents: read }
+jobs:
+  skill:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: 作り方を最後まで通す (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./tests/windows.ps1
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Codex と Claude Code を入れる
+        shell: powershell
+        run: npm install -g @openai/codex @anthropic-ai/claude-code
+      - name: Codex へスキルを入れる
+        shell: powershell
+        run: |
+          codex plugin marketplace add Riti0208/kyarabu
+          codex plugin add kyarabu@kyarabu
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          codex plugin list
+      - name: Claude Code へスキルを入れる
+        shell: powershell
+        run: |
+          claude plugin marketplace add Riti0208/kyarabu
+          claude plugin install kyarabu@kyarabu
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          claude plugin list
