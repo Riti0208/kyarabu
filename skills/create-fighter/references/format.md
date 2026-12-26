@@ -19,16 +19,19 @@
 - 速度は 1tick(1/60秒) あたり 1/100px。`damage` は 0.1%。`dir` は長さがほぼ100の向き。
 - `poses` 必須: idle walk jump hurt shield。任意: run fall crouch ledge dodge win portrait splat。
   代わり: run→walk, fall→jump, crouch→shield, ledge→jump, dodge→shield, win→idle, portrait→idle, splat→hurt。
+  ledge は、絵の上端(伸ばした手)が崖の角の高さに来るよう自動で下げて表示する。横は origin の x が崖の角のすぐ外に来るので、手が origin の真上か少し前になる値にする。
   `splat` は画面に張り付いた絵。演出だけに使い、大きさの検査をしない代わりに、ほかの場面には使えない。
 - `moves` 必須 (22): jab dash_attack / tilt_side tilt_up tilt_down / smash_side smash_up smash_down /
   air_neutral air_front air_back air_up air_down / special special_side special_up special_down /
   grab / throw_front throw_back throw_up throw_down。この順番を番号として使う。
 - 技の `images.active` は必須。`startup` と `recovery` は任意 (無ければ active を使い、描画側で変形する)。投げは他の技の画像を使い回してよい。
+  `projectile` か `trap` の技は `images.shot` (弾・罠の絵) と `images.boom` (爆発の絵) も書ける。決まりは `rules.md` の1b章。
 - `boxes` は1〜4個の [x, y, w, h]。飛び道具だけの技は省略可。throw_* は boxes なし。grab は damage/kb/growth/dir なし。
 - 任意項目 (`wave` `effect` `armor` `tip` 以外は special* だけ):
   - `wave`: {"reach", "height", "sides"} 地面を走る衝撃波。スマッシュ、必殺技、`air_down`(着地時に出る)だけ。`active` の間に reach まで広がり、`boxes` に加えて当たる。地上でだけ出て、足場の端で止まる。`sides: 2` は両側に出て、相手を外側へ飛ばす
   - `effect`: `none` `slash` `rise` `thrust` `burst`。省くと技の種類から自動で決まる。`game/view/fx.gd` が `boxes` の大きさに合わせて描くので、判定には影響しない(投げとつかみには書けない)
-  - `title`: 技名、1〜12字。**新しく作るキャラでは4つとも必須** (`check`・`pack`・工房が求める)。名前のない古いファイルも読み込める
+  - `title`: 技名、1〜12字。**新しく作るキャラでは4つとも必須** (`check`・`pack` が求める)。名前のない古いファイルも読み込める
+  - `about`: 遊ぶ人向けの説明、1〜60字。`title` と同じく4つとも必須で、`final` にも必須。ない古いファイルも読み込める
   - `projectile`: {"vx","vy","size","y","life"} (startup直後に発射。技の damage/kb/growth/dir を使う)
   - `motion`: {"vx","vy"} (active中の移動)
   - `helpless`: 1 (空中で終わると着地まで行動不能)
@@ -47,8 +50,8 @@
   - `motion.vy` がプラスなら急降下。着地で隙ができ、`wave` があれば衝撃波を出す
 - `tip`: {"from","scale"} 相手が横に from px 以上離れていれば威力が scale%。つかみと投げ以外のすべての技
 - `body` の任意項目: `hover` ジャンプ長押しで浮ける tick、`wall_jump`:1 足場の側面で外へ弾くと跳べる
-- `final` (任意): 切りふだ。{"title": 1〜12字, "kind", "image": 画像名}。kind は `rush` 突進して乱舞、`quake` 足場の上すべてが噴火、`beam` 前方を貫く、`storm` 周りを巻き込む。
-  威力と範囲は `Sim.FINALS` と `FINAL_BLOW` で全キャラ共通。点数には数えない。`image` は撃っている間の姿。`art` (任意) は演出だけに使う大きな絵で、なければ `image` を拡大する。省くと、横スマッシュの絵の `beam` になる。
+- `final` (任意): 切りふだ。{"title": 1〜12字, "about": 1〜60字, "kind", "image": 画像名}。kind は `rush` 突進して乱舞、`quake` 足場の上すべてが噴火、`beam` 前方を貫く、`storm` 周りを巻き込む、`shot` 曲げられる大きな弾、`fly` 飛び回って体当たり、`aim` 狙って3発撃つ、`doom` ダメージがたまった相手を即撃墜。
+  任意で `power` `size` `speed` (%) と `delay` (tick) を付けて調整できる。範囲と合計の上限は `rules.md` の3c章。元の強さは `Sim.FINALS` と `*_BLOW` で全キャラ共通。技の点数には数えない。`image` は撃っている間の姿。`art` (任意) は演出だけに使う大きな絵で、なければ `image` を拡大する。`effect` (任意) はビームや弾、爆発の絵。`final` ごと省くと、横スマッシュの絵の `beam` になる。
 - `sounds` (任意): 場面 -> 音の名前。実体は `sounds/<名前>.wav`。同じ音を複数の場面に使ってよい。例 `{"join": "bell", "smash_side": "shout"}`。
   場面は技の名前22種と `join` (参戦) `win` (勝利) `hurt` (9%以上の攻撃を受けた) `ko` (撃墜された) `jump` `final` (切りふだ)。
   標準の効果音に重ねて鳴る。1人につき同時に1音で、次の音が来たら前の音は止まる。

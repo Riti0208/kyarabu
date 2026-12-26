@@ -50,7 +50,10 @@ SINGLES = {"rehit": (3, 10), "catch": (8, 60), "teleport": (60, 360), "tether": 
            "drain": (10, 100), "recoil": (10, 100), "heal": (20, 150)}
 INFLICT = {"stun": (20, 70), "freeze": (20, 70), "bury": (20, 70), "sleep": (20, 90), "slow": (60, 360), "poison": (60, 600)}
 BUFF = {"power": (120, 600), "speed": (120, 600), "jump": (120, 600), "heavy": (120, 600)}
-FINALS = "rush quake beam storm".split()
+EFFECT_PERCENT = 30
+FINALS = {"rush": 300, "quake": 300, "beam": 300, "storm": 300, "shot": 310, "fly": 320, "doom": 320, "aim": 340}
+FINAL_MOVING = "rush shot fly aim".split()
+FINAL_TUNE = {"power": (50, 160), "size": (60, 160), "speed": (60, 160), "delay": (0, 40)}
 NO_HIT = "teleport reflect absorb wind buff heal".split()
 FORMAT, MAX_BYTES, MAX_JSON = 2, 4 * 1024 * 1024, 64 * 1024
 
@@ -171,11 +174,13 @@ def check_shape(d):
         if name in d["moves"]: check_move(name, d["moves"][name], d, used, e)
     if "final" in d:
         before, f = len(e), d["final"]
-        if type(f) is dict: keys(f, ["title", "kind", "image"], ["art"], "final", e)
+        if type(f) is dict: keys(f, ["title", "kind", "image"], ["about", "art", "effect", *FINAL_TUNE], "final", e)
         else: e.append('final は {"title", "kind", "image"} の形で書いてください')
         if len(e) == before:
             label(f["title"], "final title", 1, 12, e)
-            if f["kind"] not in FINALS: e.append(f"final: kind は {' / '.join(FINALS)} のどれかにしてください")
+            if "about" in f: label(f["about"], "final about", 1, ABOUT_MAX, e)
+            if type(f["kind"]) is not str or f["kind"] not in FINALS: e.append(f"final: kind は {' / '.join(FINALS)} のどれかにしてください")
+            else: check_final_tune(f, e)
             image_ref(d, f["image"], "final", used, e)
             if "art" in f:
                 if type(f["art"]) is str and f["art"] in used: e.append(f"final: art の画像 {f['art'][:32]} は、ほかの場面で使えません")
@@ -184,6 +189,11 @@ def check_shape(d):
         v = d["poses"]["splat"]
         if type(v) is str and v in used: e.append(f"poses.splat の画像 {v[:32]} は、ほかの場面で使えません")
         image_ref(d, v, "poses.splat", used, e)
+    drawn = set()
+    for at, v, _ in effects(d):
+        if type(v) is str and v in used: e.append(f"{at} の画像 {v[:32]} は、ほかの場面で使えません")
+        image_ref(d, v, at, drawn, e)
+    used |= drawn
     for name in d["images"]:
         if name not in used: e.append(f"画像 {name} はどこからも使われていません。使うか、消してください")
     if "sounds" in d: check_sounds(d["sounds"], e)
@@ -192,6 +202,28 @@ def check_shape(d):
         if type(h) is not dict or set(h) != set(d["images"]) or not all(type(r) is list and len(r) <= 3 and all(is_ints(x, 4) for x in r) for r in h.values()):
             e.append("hurt の形が正しくありません")
     return e
+
+
+def effects(d):
+    """弾・罠・爆発・切りふだの光に使う絵。(場所, 画像名, 縦横の比を保って描くか) の列。"""
+    out = []
+    for name in MOVES:
+        m = d["moves"].get(name)
+        if type(m) is dict and type(m.get("images")) is dict:
+            out += [(f"技 {name} images.{part}", m["images"][part], True) for part in ("shot", "boom") if part in m["images"]]
+    f = d.get("final")
+    if type(f) is dict and "effect" in f: out.append(("final effect", f["effect"], f.get("kind") in ("storm", "shot", "fly", "aim")))
+    return out
+
+
+def check_final_tune(f, e):
+    before = len(e)
+    for k, (low, high) in FINAL_TUNE.items():
+        if k in f: number(f[k], low, high, "final: " + k, e)
+    if "speed" in f and f["kind"] not in FINAL_MOVING: e.append(f"final: {f['kind']} に speed は使えません")
+    if len(e) > before: return
+    total, limit = sum(f.get(k, 100) for k in ("power", "size", "speed")), FINALS[f["kind"]] + f.get("delay", 0)
+    if total > limit: e.append(f"final: power + size + speed が {total} です。{limit} 以下にしてください(書かない項目は100。delay を増やすと上限が上がります)")
 
 
 def check_sounds(sounds, e):
@@ -209,8 +241,17 @@ def sound_error(pcm):
     return ""
 
 
+ABOUT_MAX = 60
+
+
 def missing_titles(d):
-    return [f"技 {m}: 技名がありません。title に1〜12字で付けてください" for m in MOVES if m.startswith("special") and "title" not in d["moves"][m]]
+    e = []
+    for m in MOVES:
+        if not m.startswith("special"): continue
+        if "title" not in d["moves"][m]: e.append(f"技 {m}: 技名がありません。title に1〜12字で付けてください")
+        if "about" not in d["moves"][m]: e.append(f"技 {m}: 説明がありません。about に1〜{ABOUT_MAX}字で書いてください")
+    if "final" in d and "about" not in d["final"]: e.append(f"final: 説明がありません。about に1〜{ABOUT_MAX}字で書いてください")
+    return e
 
 
 def check_move(name, m, d, used, e):
@@ -225,7 +266,7 @@ def check_move(name, m, d, used, e):
     if name != "grab" and not no_hit: needed += ["damage", "kb", "growth", "dir"]
     if not is_throw and not shoots and not no_hit: needed.append("boxes")
     optional = []
-    if is_special: optional = ["title", "helpless", "boxes", "inflict", "buff", *PARTS, *SINGLES]
+    if is_special: optional = ["title", "about", "helpless", "boxes", "inflict", "buff", *PARTS, *SINGLES]
     elif name != "grab" and not is_throw: optional.append("tip")
     if not is_throw and name != "grab": optional.append("effect")
     if name.startswith("smash_"): optional += ["wave", "armor"]
@@ -235,9 +276,15 @@ def check_move(name, m, d, used, e):
     if len(e) > before: return
     ranges(m, TIMING, at, e)
     if "title" in m: label(m["title"], at + " title", 1, 12, e)
+    if "about" in m: label(m["about"], at + " about", 1, ABOUT_MAX, e)
     if type(m["images"]) is dict:
-        keys(m["images"], ["active"], ["startup", "recovery"], at + " images", e)
-        for part, v in m["images"].items(): image_ref(d, v, f"{at} images.{part[:32]}", used, e)
+        keys(m["images"], ["active"], ["startup", "recovery"] + (["shot", "boom"] if shoots else []), at + " images", e)
+        if "boom" in m["images"] and shoots:
+            thrown = m.get("trap", m.get("projectile"))
+            if type(thrown) is not dict or not is_int(thrown.get("blast")) or thrown["blast"] <= 0:
+                e.append(f"{at}: images.boom は、blast のある技だけに付けられます")
+        for part, v in m["images"].items():
+            if part not in ("shot", "boom"): image_ref(d, v, f"{at} images.{part[:32]}", used, e)
     else: e.append(f'{at}: images は {{"active": "画像名"}} の形で書いてください')
     if "damage" in m:
         ranges(m, POWER, at, e)
@@ -449,11 +496,19 @@ def evaluate(d, alphas):
     if e: return out
     art = {n: Trace(alphas[n], v["origin"], d["scale"]) for n, v in d["images"].items()}
     idle = art[d["poses"]["idle"]]
+    free = {d.get("final", {}).get("art"), d["poses"].get("splat"), *(v for _, v, _ in effects(d))}  # 体の絵ではないもの
     for name, a in art.items():
-        if name in (d.get("final", {}).get("art"), d["poses"].get("splat")):
+        if name in free:
             if not a.area: e.append(f"画像 {name}: 不透明な部分がありません")
         else: check_art(name, alphas[name], a, idle.area, d["scale"], e)
         out["hurt"][name] = a.hurt()
+    for at, name, square in effects(d):
+        a = art[name]
+        if not a.area: continue
+        wide, tall = (a.right - a.left) // CELL, (a.bottom - a.top) // CELL
+        filled = a.area * 100 // (max(wide, tall) ** 2 if square else wide * tall)
+        if filled < EFFECT_PERCENT:
+            e.append(f"{at}: 画像 {name} は判定の {filled}% しか埋まりません。細長さやすき間を減らし、{EFFECT_PERCENT}%以上にしてください")
     height = idle.bottom - idle.top
     if not IDLE_HEIGHT[0] <= height <= IDLE_HEIGHT[1]:
         e.append(f"idle の絵の高さが画面上で {height}px です。{IDLE_HEIGHT[0]}〜{IDLE_HEIGHT[1]}px にしてください(scale で調整できます)")
