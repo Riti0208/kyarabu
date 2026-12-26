@@ -1,6 +1,6 @@
 {
   "name": "kyarabu",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ブラウザ対戦ゲーム KYARABU のキャラを、絵から当たり判定、検査、.kyara ファイルまでAIに作らせる",
   "skills": "./skills/",
   "interface": {

@@ -693,18 +693,21 @@ def cmd_remix(args):
 
 
 def cmd_preview(args):
-    """1段目はポーズ、以降は技。赤=攻撃判定、青=やられ判定、白=足元と地面。不合格でも描く。"""
+    """1段目はポーズ、以降は技。赤=攻撃判定、橙=衝撃波が届く範囲、青=やられ判定、白=足元と地面。不合格でも描く。"""
     d, pngs, _ = load_folder(args.target)
     hurt = evaluate(d, {n: alpha_of(p) for n, p in pngs.items()})["hurt"]
     W, H, COLUMNS = 330, 300, 6
-    tiles = [(p, n, []) for p, n in d["poses"].items()]
+    def waves(m):
+        w = m.get("wave")
+        return [[0, -w["height"], w["reach"], w["height"]], [-w["reach"], -w["height"], w["reach"], w["height"]]][:w["sides"]] if w else []
+    tiles = [(p, n, [], []) for p, n in d["poses"].items()]
     tiles += [None] * (-len(tiles) % COLUMNS)
-    tiles += [(m, d["moves"][m]["images"]["active"], d["moves"][m].get("boxes", [])) for m in MOVES]
-    if "final" in d: tiles.append(("final", d["final"]["image"], []))
+    tiles += [(m, d["moves"][m]["images"]["active"], d["moves"][m].get("boxes", []), waves(d["moves"][m])) for m in MOVES]
+    if "final" in d: tiles.append(("final", d["final"]["image"], [], []))
     sheet = Image.new("RGBA", (W * COLUMNS, H * -(-len(tiles) // COLUMNS)), "#2a2e52")
     for i, tile in enumerate(tiles):
         if not tile: continue
-        title, name, boxes = tile
+        title, name, boxes, wave = tile
         cell, fx, fy, s = Image.new("RGBA", (W, H), "#2a2e52"), W // 2, 220, d["scale"] / 100
         im = Image.open(io.BytesIO(pngs[name])).convert("RGBA")
         im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
@@ -712,7 +715,7 @@ def cmd_preview(args):
         draw.line((0, fy, W, fy), "white")
         ox, oy = d["images"][name]["origin"]
         cell.paste(im, (round(fx - ox * s), round(fy - oy * s)), im)
-        for rects, color in ((hurt.get(name, []), "#4db8ff"), (boxes, "#ff3b4e")):
+        for rects, color in ((hurt.get(name, []), "#4db8ff"), (wave, "#ffa53b"), (boxes, "#ff3b4e")):
             for x, y, w, h in rects: draw.rectangle((fx + x, fy + y, fx + x + w - 1, fy + y + h - 1), outline=color, width=2)
         draw.rectangle((fx - 2, fy - 2, fx + 2, fy + 2), "white")
         draw.rectangle((0, 0, W - 1, H - 1), outline="#555b8f", width=2)
