@@ -13,15 +13,15 @@
 ## 必要な絵と、頼み方の例
 
 **全部で33枚**: 30枚を6枚ずつ5枚の表に分け、切りふだの絵、画面に張り付いた絵、登場ポーズを1枚ずつ、別に作る(SKILL.md の `final` `splat` `entrance` の項)。名前は必須ポーズと技の名前(`format.md`)に合わせる。
-英文はハヤテ(風の忍者)で使ったもの。**武器・効果・動きをキャラのコンセプトに合わせて書き換える。**
+表の名前は画像の割り当て用。特に d・e の動作は手順1で決めた技ごとに英文に置き換える。**武器・効果・動きをキャラのコンセプトに合わせて書き換える。**
 
 | 表 | 名前 | 頼み方の例 |
 |---|---|---|
 | a | idle walk run jump fall crouch | (1) idle fighting stance; (2) walking, mid stride; (3) sprinting, leaning forward; (4) jumping up, knees tucked; (5) falling, legs dangling, arms spread; (6) crouching low on the ground |
 | b | hurt shield dodge ledge win grab | (1) hurt, knocked backward, pained face; (2) guarding, forearms crossed in front of the face; (3) dodging, body leaning far back; (4) hanging with both arms stretched straight up, no ledge drawn; (5) victory pose; (6) reaching forward to the right with one open hand |
 | c | jab dash_attack tilt_side tilt_up tilt_down smash_side | (1) quick straight punch to the right; (2) low flying kick to the right; (3) roundhouse kick to the right at waist height with an arc effect; (4) uppercut straight up with a small arc above the fist; (5) crouching low sweep kick to the right; (6) powerful strike to the right with a large burst |
-| d | smash_up smash_down air_neutral air_front air_back air_up | (1) powerful high kick straight overhead with a large vertical arc; (2) attacking both left and right along the ground at the same time with bursts on both sides; (3) airborne spinning, ring effect around the body; (4) airborne kick to the right, leg fully stretched; (5) airborne back kick: the face still looks RIGHT but one leg kicks straight backward to the LEFT; (6) airborne overhead kick striking above the head |
-| e | air_down special special_side special_up special_down charge | (1) airborne stomp straight down with a spike effect under the feet; (2) throwing pose, one arm extended to the right, no projectile drawn; (3) rushing horizontally to the right with a pointed effect at the front; (4) rising upward, one fist straight up, effect around the body; (5) crouched, shockwave ring bursting out to both sides; (6) charging pose, fist pulled back, gathering power |
+| d | smash_up smash_down air_neutral air_front air_back air_up | (1) powerful high kick straight overhead with a large vertical arc; (2) <smash_down: describe the chosen low attack and its reach>; (3) airborne spinning, ring effect around the body; (4) airborne kick to the right, leg fully stretched; (5) airborne back kick: the face still looks RIGHT but one leg kicks straight backward to the LEFT; (6) airborne overhead kick striking above the head |
+| e | air_down special special_side special_up special_down charge | (1) <air_down: airborne pose and attack direction>; (2) <special>; (3) <special_side>; (4) <special_up>; (5) <special_down>; (6) charging pose, fist pulled back, gathering power |
 
 - `special` を飛び道具にするなら、弾は描かない(弾はゲームが描く)。
 - `charge` はスマッシュ3種の `images.startup` に使う。1枚を使い回してよい。

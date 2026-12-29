@@ -10,6 +10,7 @@ import argparse, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
+from kyara import bodies, cue_images, is_id
 for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")  # Windows の既定では日本語で止まる
 
 BACKDROP = (120, 140, 110, 255)
@@ -141,7 +142,7 @@ def cut(args):
     path = args.character + "/character.json"
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f: data = json.load(f)
-        for name in (data["poses"].get("splat"), data["poses"].get("entrance"), data.get("final", {}).get("art"), data.get("final", {}).get("effect"),
+        for name in (data["poses"].get("splat"), data["poses"].get("entrance"), data.get("final", {}).get("art"), data.get("final", {}).get("effect"), *cue_images(data, False),
                      *(m["images"].get(part) for m in data["moves"].values() for part in ("shot", "boom"))):  # art で入れた1枚絵は残す
             if name in data["images"] and name not in origins: origins[name] = data["images"][name]
     elif args.base:
@@ -163,9 +164,14 @@ def cut(args):
     print("書き出し:", path)
 
 
+SLOTS = ["splat", "entrance", "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]
+
+
 def art(args):
     """1枚絵を入れ、character.json に書く。splat: 画面に張り付いた絵 / entrance: 登場ポーズ / final_art: 切りふだの拡大絵 /
-    final_effect: 切りふだの光や弾 / <必殺技>_shot: 弾や罠 / <必殺技>_boom: その爆発"""
+    final_effect: 切りふだの光や弾 / <必殺技>_shot: 弾や罠 / <必殺技>_boom: その爆発 /
+    ほかの名前: 切りふだの演出 final.show の image・rain・face で使う絵"""
+    if not is_id(args.name, 32): sys.exit("名前は英小文字・数字・_ の1〜32字にしてください")
     a = load(args.picture, args.key)
     if args.cell is not None: a = cell_of(a, parse_grid("3x2"), args.cell)
     a = clean(a)
@@ -173,12 +179,12 @@ def art(args):
     if edge_warning(a): print("注意: 絵が端で切れています。作り直しを検討")
     ys, xs = np.where(a[..., 3] > 0)
     im = Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
-    small = args.name.endswith(("_shot", "_boom", "_effect"))
+    small = args.name in SLOTS and args.name.endswith(("_shot", "_boom", "_effect"))
     f = min(1, (256 if small else MAX_SIDE) / max(im.size))
     im = im.convert("RGBa").resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS).convert("RGBA")
     path = args.character + "/character.json"
     with open(path, encoding="utf-8") as f: data = json.load(f)
-    if args.name.endswith(("_shot", "_boom")):
+    if args.name in SLOTS and args.name.endswith(("_shot", "_boom")):
         move, part = args.name.rsplit("_", 1)
         m = data["moves"][move]
         if "projectile" not in m and "trap" not in m: sys.exit(f"先に {move} に projectile か trap を書いてください")
@@ -189,7 +195,9 @@ def art(args):
     elif args.name == "final_art":
         if "final" not in data: sys.exit("先に character.json の final (title, kind, image) を書いてください")
         data["final"]["art"] = "final_art"
-    else: data["poses"][args.name] = args.name
+    elif args.name in SLOTS: data["poses"][args.name] = args.name
+    elif args.name in {*bodies(data), *POSES, *data["moves"]}: sys.exit(f"{args.name} は体の絵の名前なので使えません。別の名前にしてください")
+    elif args.name not in cue_images(data, False): print(f'次に、final.show の合図に "image": "{args.name}" と書いてください(どこにも使わない絵は不合格になります)')
     data["images"][args.name] = {"origin": [im.width // 2, im.height]}
     im.save(f"{args.character}/images/{args.name}.png", optimize=True)
     write_json(path, data)
@@ -202,7 +210,7 @@ def grid(args):
     os.makedirs(args.out, exist_ok=True)
     zoom, names = 3, list(data["images"])
     boxes = {}
-    for move in data["moves"].values():
+    for move in [v for m in data["moves"].values() for v in (m, *m.get("next", []))]:
         boxes.setdefault(move["images"]["active"], []).extend(move.get("boxes", []))
     # 長い武器や下向きの技も切れないよう、絵と箱が全部入る広さにする
     side, up, down = 80, 130, 26
@@ -248,7 +256,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 sub = p.add_subparsers(dest="command", required=True)
 s = sub.add_parser("view"); s.add_argument("sheet"); s.add_argument("--grid", default="3x2"); s.add_argument("--key"); s.set_defaults(run=view)
 s = sub.add_parser("cut"); s.add_argument("cells"); s.add_argument("character"); s.add_argument("--base"); s.set_defaults(run=cut)
-s = sub.add_parser("art"); s.add_argument("picture"); s.add_argument("character"); s.add_argument("name", choices=["splat", "entrance", "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]); s.add_argument("--cell", type=int, help="ポーズ表のマスを使うとき、その番号"); s.add_argument("--key"); s.set_defaults(run=art)
+s = sub.add_parser("art"); s.add_argument("picture"); s.add_argument("character"); s.add_argument("name", help=" / ".join(SLOTS) + " か、演出に使う好きな名前"); s.add_argument("--cell", type=int, help="ポーズ表のマスを使うとき、その番号"); s.add_argument("--key"); s.set_defaults(run=art)
 s = sub.add_parser("grid"); s.add_argument("character"); s.add_argument("-o", dest="out", required=True); s.set_defaults(run=grid)
 args = p.parse_args()
 args.run(args)

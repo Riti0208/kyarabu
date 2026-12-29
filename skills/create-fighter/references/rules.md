@@ -23,8 +23,8 @@
 
 | 書く場所 | 使われ方 |
 |---|---|
-| 必殺技の `images.shot` | `projectile` の弾、`trap` の罠。弾は進む向きに傾き、`back` の弾は回る |
-| 必殺技の `images.boom` | `blast` の爆発 (`blast` のある技だけ) |
+| 必殺技の `images.shot` | `projectile` の弾、`trap` の罠、`strike` で落ちてくる物。弾は進む向きに傾き、`back` の弾は回る |
+| 必殺技の `images.boom` | `blast` の爆発 (`blast` のある技と `strike` だけ) |
 | `final.effect` | 切りふだ。`beam` は横に並べて流す、`quake` は足場に並べて噴き出す、`storm` は体の周りで回す、`shot` は弾、`fly` は体を包む光、`aim` は爆発、`doom` は斬撃、`rush` は乱舞の軌跡、`free` は攻撃の範囲に合わせる(前に長いものは流し、足場に低く広いものは並べ、縦横の比が合わないものは光だけ) |
 
 - **右向き**に描く。余白は自動で切り落とし、**当たり判定の大きさに合わせて**拡大縮小する。`beam` `quake` `doom` `rush` は、縦横の比も判定に合わせて伸び縮みする(`doom` は 19:15、`rush` は 30:17 が元の形に近い)。`beam` は左右の端がつながる絵にする。
@@ -52,7 +52,9 @@
   - 箱ごとに、面積の **60%以上**が、不透明な部分から縦横50px以内にある
 - 斬撃などの効果を不透明に描けば、それも絵に含まれる。ただし、やられ判定も広がる。
 - 地面を走って広がる攻撃は `wave`(衝撃波)で作る。スマッシュ、必殺技、`air_down` に付けられる。`air_down` では、技が出たあと着地した瞬間に出る(威力は元の約半分、着地の隙は16に増える)。`reach` 60〜180、`height` 12〜60、`sides` 1(前だけ)か2(両側)、`active` は5以上(`air_down` は不問)。
-- `projectile` か `trap` の技と、当てない技(3b章)は `boxes` を省略できる。それ以外は必須。`throw_*` には書けない。
+- `projectile` を撃つ技は、`startup + active + recovery` が45未満でも、試合では45tick動けない(`homing` 付きは55tick)。検査では不合格にならない。撃てば必ず弾が出て、前の弾が残っていても消えない。
+- `back` の弾は、帰りの威力が半分になる。行きで当たった相手(ガードも含む)には、帰りは当たらない。
+- `projectile` `trap` `strike` の技と、当てない技(3b章)は `boxes` を省略できる。それ以外は必須。`throw_*` には書けない。
 
 ## 3. やられ判定 `hurt`(自動)
 
@@ -76,14 +78,21 @@
 | `catch` | 8〜60 | 60 |
 | `teleport` | 60〜360 (startup 6以上) | 距離/2 + (helpless がなければ 80) |
 | `tether` | 80〜260 | 距離/4 |
+| `dart` | 600〜2200 (startup 6以上、距離 `dart×active/100` は420px以下) | 距離/2 + (helpless がなければ 60) |
+| `strike` | x 40〜420、w 40〜160、h 40〜420 (w×h は40000以下)、delay 18〜90 (`foe` があれば24以上)。任意: foe 1、count 2〜3、step ±160、every 6〜30、look | 70 + x/5 + foe×40 + w×h/300 + (count−1)×(30 + w×h/600) − delay/2 |
+| `carry` | vx ±1400 (`vx×catch/100` は400px以下)、vy −1800〜1500、x −40〜70、y −110〜0、turn ±180、spin ±30、front 0/1、land 0/1 | 20 + vx×catch/500 + 上昇分(−vy)/40 + land×10 |
+| `next` | 6個まで、step 2〜4 | 段ごとに、いちばん高い枝の点の半分 + 枝が1つ増えるごとに15 |
 | `inflict` | stun・freeze・bury 20〜70、sleep 20〜90、slow 60〜360、poison 60〜600 | time×5/4 (bury は time、slow は /4、poison は /5) |
 | `buff` | power・speed・jump・heavy、time 120〜600 | time/3 + 40 |
 | `heal` / `drain` / `recoil` | 20〜150 / 10〜100 / 10〜100 | heal×2+60 / drain×damage/100+20 / −recoil/3 |
 | `body.hover` / `body.wall_jump` | 20〜150 / 1 | hover / 50 (体の点) |
+| `body.air_power` 空中ジャンプの強さ% | 50〜85 | 空中ジャンプの点を下げる (6章) |
 
-- 一緒に使えない組: projectile と trap、teleport と motion、catch と rehit・counter、counter と charge・armor、buff と heal。
+- 一緒に使えない組: projectile と trap、teleport と motion、catch と rehit・counter、counter と charge・armor、buff と heal、dart と motion・teleport、strike と projectile・trap、next と trap・counter。
 - `counter` `catch` `rehit` `tip` `wave` には `boxes` が必要。
-- `teleport` `reflect` `absorb` `wind` `buff` `heal` のどれかがあれば、`boxes` のない「当てない技」にできる。そのときは damage・kb・growth・dir も書かない。
+- `carry` には `catch` が必要。`strike` があれば `boxes` は省略できる。
+- `next` の1段ずつにも、技と同じ決まり(2章の `boxes`、4章の範囲、5章の隙、この章の組み合わせ)がある。その技全体で340点以下。
+- `teleport` `dart` `reflect` `absorb` `wind` `buff` `heal` のどれかがあれば、`boxes` のない「当てない技」にできる。そのときは damage・kb・growth・dir も書かない。
 
 ## 3c. 切りふだ `final` (任意)
 
@@ -100,13 +109,14 @@
 | 項目 | 範囲 | 意味 |
 |---|---|---|
 | `at` `time` | 10〜200、1〜40 | 始まる時刻と、当たる長さ。前の攻撃が終わってから次を始める。最後は200までに終える |
-| `place` | `self` `stage` `foe` | 自分の足元、足場の中央、相手の足元。`foe` は当たる18tick前に場所が決まり、そのあとは追わない |
+| `place` | `self` `stage` `foe` | 自分の足元、足場の中央、相手の足元。`foe` は当たる18tick前に場所が決まる。相手は最初に当たった人で、途中の攻撃で動けない間だけ、そのあとも追いかける |
 | `x` `y` | ±700、-600〜100 | 範囲の、横の中央と下端 |
 | `w` `h` | 40〜1400、40〜500 | 範囲の幅と高さ |
 
 - ダメージは自動で決まる。途中の攻撃は**何個並べても合計で30%**、最後の1個が22%で、最後だけがふっとばす (`power` 100のとき)。
 - `foe` の攻撃は、前の `foe` の攻撃が終わってから18tick以上あける。
-- `foe` と `stage` は、当たる前に赤い予告が必ず出る。当たる範囲は必ず光る。どちらも消せない。
+- `foe` の場所は、当たる18tick前の相手の位置に決まる。最初に当たった人を最後まで狙い、まだ誰にも当たっていなければ、いちばん近い人を狙う。
+- 途中の攻撃に当たった人は、90tickまで動けず、次の攻撃の範囲へ寄せられる。とどめまで82tickより長くあけると、抜けられる。**場所の予告は自動では出ない。** `foe` と `stage` の攻撃には、`show` で来る場所が分かる絵を付ける (例: `at` の18tick前から `place: area` に `circle` や、落ちてくる `image`)。当たっている間は、範囲が必ず光る。
 - 最後の攻撃のあと、24tick 動けない。
 
 ### 移動 `moves` (0〜4個)
@@ -115,9 +125,11 @@
 
 ### 広さと威力の釣り合い
 
-**`power + 攻撃の広さ` は 200 + `delay` 以下。** `power` は50〜160、`delay` は0〜40。`size` と `speed` は使えない。広さは自動で計算し、`kyara.py check` の結果に出る。目安は、前方780×115の光線と、足元150×280の柱で100くらい。
+**`power + 攻撃の広さ` は 200 + `delay` 以下。** `power` は50〜160、`delay` は0〜40。`size` と `speed` は使えない。広さは自動で計算し、`kyara.py check` の結果に出る。
+**広さ = (`self` の面積 + `stage` の面積 + `foe` の面積 × 1.5) ÷ 1600** (端数は切り捨て、60未満は60)
 - `self` と `stage` は、それぞれの攻撃を全部囲む四角の面積。移動しながらの攻撃は、通り道も入る。
-- `foe` はいちばん大きい1個の面積の1.5倍。
+- `foe` は、いちばん大きい1個だけを数える。
+- 例: `self` の光線 780×115 が1本と、`foe` の柱 150×280 が1本なら、(89700 + 42000×1.5) ÷ 1600 = 95。`power` は105まで。
 
 ### 演出 `show` (1〜40個)
 
@@ -142,7 +154,7 @@
 | `dark` `flash` `lines` `shake` `zoom` | 暗転、光、集中線、揺れ、寄り。`flash` は4個まで | | `power` (10〜100)。`shake` `zoom` 以外は `color` も |
 | `sound` | 音を鳴らす | `name` | |
 
-- `place`: `self` 自分、`foe` 相手、`area` いまの攻撃の範囲 (次の攻撃の予告中は、その場所)、`stage` 足場の中央。**狙った場所に合わせるなら `foe` でなく `area`。**
+- `place`: `self` 自分、`foe` 相手、`area` いまの攻撃の範囲 (次が `foe` か `stage` なら、当たる18tick前からその場所)、`stage` 足場の中央。**狙った場所に合わせるなら `foe` でなく `area`。**
 - `shape`: `cross` `star` `sword` `petal` `orb` `feather`。
 - `name`: `bell` `charge` `boom` `launch` `slash` `holy` `thunder`。自分の音は `sounds` に `show_1` 〜 `show_3` の場面で入れ、その名前を書く。
 - `size` は10〜1200 (px)。`to` を書くと、その大きさまで変わる。`dx` `dy` は動く距離、`turn` は回る角度。
@@ -207,7 +219,7 @@
 | dash | 400〜950 (walk以上) | recovery | 5〜80 |
 | air | 300〜700 | damage | 10〜250 |
 | jump | 1000〜1700 | kb | 100〜900 |
-| air_jumps | 1〜2 | growth | 0〜250 |
+| air_jumps | 1〜5 (3以上は `air_power` が必要) | growth | 0〜250 |
 | gravity | 45〜90 | dir | 各 -100〜100、長さ90〜110 |
 | fall | 900〜1900 | | |
 
@@ -231,7 +243,7 @@
 
 **体の点 + 全技の点 ≦ 4600**。技1つは **340点以下**、下限は20点(弱い技を作っても点は戻らない)。
 
-- 体の点 = `weight×2 + dash/2 + walk/3 + air/2 + jump/10 + (air_jumps-1)×150 + (120 - idleの絵の高さ)×5`
+- 体の点 = `weight×2 + dash/2 + walk/3 + air/2 + jump/10 + (air_jumps-1)×150×air_power²/10000 (air_power がなければ100として計算) + (120 - idleの絵の高さ)×5`
 - 投げの点 = 威力
 - それ以外の技の点 = 次の合計
   - 威力

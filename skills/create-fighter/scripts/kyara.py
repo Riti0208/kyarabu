@@ -27,14 +27,22 @@ MAX_IMAGES, MAX_IMAGE_SIZE, MAX_PIXELS, MAX_SHOWN, MAX_ART = 80, 512, 12000000, 
 IDLE_HEIGHT = (50, 120)
 ALPHA, CELL, NEAR, DIRECT_PERCENT, NEAR_PERCENT, BOX_AREA_MAX = 128, 2, 50, 4, 60, 18000
 BODY = {"weight": (70, 130), "walk": (200, 550), "dash": (400, 950), "air": (300, 700), "jump": (1000, 1700),
-        "air_jumps": (1, 2), "gravity": (45, 90), "fall": (900, 1900)}
-BODY_MORE = {"hover": (20, 150), "wall_jump": (1, 1)}
+        "air_jumps": (1, 5), "gravity": (45, 90), "fall": (900, 1900)}
+BODY_MORE = {"hover": (20, 150), "wall_jump": (1, 1), "air_power": (50, 85)}
 TIMING = {"startup": (2, 60), "active": (1, 30), "recovery": (5, 80)}
 POWER = {"damage": (10, 250), "kb": (100, 900), "growth": (0, 250)}
 PROJECTILE = {"vx": (100, 1800), "vy": (-800, 800), "size": (12, 60), "y": (-120, 0), "life": (10, 120)}
 PROJECTILE_MORE = {"gravity": (10, 100), "bounce": (1, 5), "homing": (5, 60), "back": (1, 1), "pierce": (1, 1), "blast": (40, 160)}
 WAVE = {"reach": (60, 180), "height": (12, 60), "sides": (1, 2)}
 MOTION = {"vx": (-1000, 2000), "vy": (-2200, 1500)}
+STRIKE = {"x": (40, 420), "w": (40, 160), "h": (40, 420), "delay": (18, 90)}
+STRIKE_MORE = {"foe": (1, 1), "count": (2, 3), "step": (-160, 160), "every": (6, 30)}
+STRIKE_LOOKS = "pillar bolt rock burst".split()
+STRIKE_AREA, STRIKE_FOE_DELAY, CARRY_FAR, DART_FAR = 40000, 24, 400, 420
+CARRY = {"vx": (-1400, 1400), "vy": (-1800, 1500), "x": (-40, 70), "y": (-110, 0), "turn": (-180, 180), "spin": (-30, 30), "front": (0, 1), "land": (0, 1)}
+NEXT_MAX, NEXT_WAYS = 6, "any side up down".split()
+NEXT_KEYS = "step way startup active recovery images boxes damage kb growth dir".split()
+NEXT_PARTS = "hit effect helpless motion dart wave armor invincible tip rehit catch carry drain inflict".split()
 EFFECTS = "none slash rise thrust burst".split()
 PARTS = {
     "projectile": PROJECTILE, "motion": MOTION, "wave": WAVE,
@@ -47,8 +55,9 @@ PARTS = {
     "invincible": {"from": (2, 90), "to": (2, 90)},
     "wind": {"reach": (60, 260), "height": (30, 140), "force": (-300, 300)},
     "tip": {"from": (50, 140), "scale": (110, 160)},
+    "strike": STRIKE, "carry": CARRY,
 }
-SINGLES = {"rehit": (3, 10), "catch": (8, 60), "teleport": (60, 360), "tether": (80, 260),
+SINGLES = {"rehit": (3, 10), "catch": (8, 60), "teleport": (60, 360), "dart": (600, 2200), "tether": (80, 260),
            "drain": (10, 100), "recoil": (10, 100), "heal": (20, 150)}
 INFLICT = {"stun": (20, 70), "freeze": (20, 70), "bury": (20, 70), "sleep": (20, 90), "slow": (60, 360), "poison": (60, 600)}
 BUFF = {"power": (120, 600), "speed": (120, 600), "jump": (120, 600), "heavy": (120, 600)}
@@ -90,7 +99,7 @@ SHOW = {
     "slash": [["place", "size", "count"], ["x", "y", "color"]],
     "bolt": [["place", "size", "count"], ["x", "y", "color"]],
 }
-NO_HIT = "teleport reflect absorb wind buff heal".split()
+NO_HIT = "teleport dart reflect absorb wind buff heal".split()
 FORMAT, MAX_BYTES, MAX_JSON = 2, 4 * 1024 * 1024, 64 * 1024
 
 
@@ -189,6 +198,7 @@ def check_shape(d):
     numbers(b, BODY, BODY_MORE, "body", e)
     if not e:
         if b["dash"] < b["walk"]: e.append(f"body: dash {b['dash']} は walk {b['walk']} 以上にしてください")
+        if b["air_jumps"] > 2 and "air_power" not in b: e.append("body: air_jumps が3以上なら air_power も書いてください")
         rise = b["jump"] ** 2 // (b["gravity"] * 200)
         if not 110 <= rise <= 240: e.append(f"body: ジャンプの高さが {rise}px です。110〜240px になるよう jump か gravity を直してください")
     if not 1 <= len(d["images"]) <= MAX_IMAGES:
@@ -301,7 +311,8 @@ def cue_images(d, posed):
 def bodies(d):
     """体の姿として使う画像名。演出にも使っていても、大きさの検査を免除しない。"""
     return {*cue_images(d, True), *(v for p, v in d["poses"].items() if p not in POSES_FREE), *([d["final"]["image"]] if "final" in d else []),
-            *(v for m in MOVES for part, v in d["moves"][m]["images"].items() if part not in ("shot", "boom"))}
+            *(v for m in MOVES for part, v in d["moves"][m]["images"].items() if part not in ("shot", "boom")),
+            *(v for m in MOVES for c in d["moves"][m].get("next", []) for v in c["images"].values())}
 
 
 def check_steps(steps, most, table, more, at, e):
@@ -333,7 +344,7 @@ def check_free(f, e):
         for i, h in enumerate(f["hits"], 1):
             if type(h["place"]) is not str or h["place"] not in FREE_PLACES: e.append(f"final hits の{i}個目: place は {' / '.join(FREE_PLACES)} のどれかにしてください")
             elif h["place"] == "foe":
-                if h["at"] - FREE_WARN < max(1, ready): e.append(f"final hits の{i}個目: 相手を狙う攻撃は、予告のため at を {max(1, ready) + FREE_WARN} 以上にしてください")
+                if h["at"] - FREE_WARN < max(1, ready): e.append(f"final hits の{i}個目: 相手を狙う攻撃は、狙いを決める時間のため at を {max(1, ready) + FREE_WARN} 以上にしてください")
                 ready = h["at"] + h["time"]
         if f["hits"][-1]["at"] + f["hits"][-1]["time"] > FREE_LAST: e.append(f"final hits: 最後の攻撃は {FREE_LAST} tick までに終わらせてください")
     if "moves" in f and check_steps(f["moves"], FREE_MOVES, FREE_MOVE, [], "final moves", e):
@@ -410,13 +421,13 @@ def check_move(name, m, d, used, e):
         e.append(f"{at}: {{}} で書いてください")
         return
     is_throw, is_special = name.startswith("throw_"), name.startswith("special")
-    shoots = is_special and ("projectile" in m or "trap" in m)
+    shoots = is_special and ("projectile" in m or "trap" in m or "strike" in m)
     no_hit = is_special and not shoots and "boxes" not in m and any(k in m for k in NO_HIT)
     needed = ["startup", "active", "recovery", "images"]
     if name != "grab" and not no_hit: needed += ["damage", "kb", "growth", "dir"]
     if not is_throw and not shoots and not no_hit: needed.append("boxes")
     optional = []
-    if is_special: optional = ["title", "about", "helpless", "boxes", "inflict", "buff", *PARTS, *SINGLES]
+    if is_special: optional = ["title", "about", "helpless", "boxes", "inflict", "buff", "next", *PARTS, *SINGLES]
     elif name != "grab" and not is_throw: optional.append("tip")
     if not is_throw and name != "grab": optional.append("effect")
     if name.startswith("smash_"): optional += ["wave", "armor"]
@@ -424,12 +435,45 @@ def check_move(name, m, d, used, e):
     before = len(e)
     keys(m, needed, optional, at, e)
     if len(e) > before: return
+    check_body(name, m, d, shoots, at, used, e)
+    if "next" in m: check_next(name, m["next"], d, at, used, e)
+
+
+def check_next(name, steps, d, at, used, e):
+    """追加入力で出す段の並び。"""
+    if type(steps) is not list or not 1 <= len(steps) <= NEXT_MAX:
+        e.append(f"{at}: next は [] の中に、1〜{NEXT_MAX}個書いてください")
+        return
+    start = len(e)
+    for i, c in enumerate(steps, 1):
+        here, before = f"{at} next の{i}個目", len(e)
+        if type(c) is not dict:
+            e.append(f"{here}: {{}} で書いてください")
+            continue
+        keys(c, NEXT_KEYS, NEXT_PARTS, here, e)
+        if len(e) > before: continue
+        number(c["step"], 2, 4, here + ": step", e)
+        if type(c["way"]) is not str or c["way"] not in NEXT_WAYS: e.append(f"{here}: way は {' / '.join(NEXT_WAYS)} のどれかにしてください")
+        if "hit" in c: number(c["hit"], 1, 1, here + ": hit", e)
+        check_body(name, c, d, False, here, used, e)
+    if len(e) > start: return
+    seen, found = set(), {c["step"] for c in steps}
+    for c in steps:
+        if (c["step"], c["way"]) in seen: e.append(f"{at}: next に、step {c['step']} で way {c['way']} のものが2つあります")
+        seen.add((c["step"], c["way"]))
+    for c in steps:
+        if c["step"] > 2 and c["step"] - 1 not in found: e.append(f"{at}: next に step {c['step'] - 1} がないので、step {c['step']} は出せません")
+
+
+def check_body(name, m, d, shoots, at, used, e):
+    """時間・絵・威力・判定・部品の検査。もとの技と、next の段で共通。"""
+    before, is_throw = len(e), name.startswith("throw_")
     ranges(m, TIMING, at, e)
     if "title" in m: label(m["title"], at + " title", 1, 12, e)
     if "about" in m: label(m["about"], at + " about", 1, ABOUT_MAX, e)
     if type(m["images"]) is dict:
         keys(m["images"], ["active"], ["startup", "recovery"] + (["shot", "boom"] if shoots else []), at + " images", e)
-        if "boom" in m["images"] and shoots:
+        if "boom" in m["images"] and shoots and "strike" not in m:
             thrown = m.get("trap", m.get("projectile"))
             if type(thrown) is not dict or not is_int(thrown.get("blast")) or thrown["blast"] <= 0:
                 e.append(f"{at}: images.boom は、blast のある技だけに付けられます")
@@ -444,6 +488,7 @@ def check_move(name, m, d, used, e):
     if "projectile" in m and numbers(m["projectile"], PROJECTILE, PROJECTILE_MORE, at + " projectile", e):
         far = m["projectile"]["vx"] * m["projectile"]["life"] // 100
         if far > 900: e.append(f"{at}: 飛び道具が {far}px 飛びます。900px以下になるよう vx か life を減らしてください")
+    if "strike" in m: check_strike(m["strike"], at, e)
     if "effect" in m and m["effect"] not in EFFECTS: e.append(f"{at}: effect は {' / '.join(EFFECTS)} のどれかにしてください")
     if "wave" in m and numbers(m["wave"], WAVE, {}, at + " wave", e) and is_int(m["active"]) and m["active"] < 5 and name != "air_down":
         e.append(f"{at}: 衝撃波は一瞬で広がると避けられません。active を5以上にしてください")
@@ -462,10 +507,19 @@ def check_move(name, m, d, used, e):
     if m["recovery"] < recovery: e.append(f"{at}: 威力{p}に対して recovery {m['recovery']} は短すぎます。{recovery}以上にしてください")
 
 
+def check_strike(v, at, e):
+    t = {k: x for k, x in v.items() if k != "look"} if type(v) is dict else v
+    if not numbers(t, STRIKE, STRIKE_MORE, at + " strike", e): return
+    if "look" in v and (type(v["look"]) is not str or v["look"] not in STRIKE_LOOKS): e.append(f"{at} strike: look は {' / '.join(STRIKE_LOOKS)} のどれかにしてください")
+    if t["w"] * t["h"] > STRIKE_AREA: e.append(f"{at} strike: 広さ w×h が {t['w'] * t['h']} です。{STRIKE_AREA}以下にしてください")
+    if "foe" in t and t["delay"] < STRIKE_FOE_DELAY: e.append(f"{at} strike: 相手を狙うときは、避けられるよう delay を {STRIKE_FOE_DELAY} 以上にしてください")
+    if ("step" in t or "every" in t) and "count" not in t: e.append(f"{at} strike: step と every は、count を書いたときだけ使えます")
+
+
 def check_parts(m, at, e):
     before = len(e)
     for k in PARTS:
-        if k in m and k not in ("projectile", "motion", "wave"): numbers(m[k], PARTS[k], {}, f"{at} {k}", e)
+        if k in m and k not in ("projectile", "motion", "wave", "strike"): numbers(m[k], PARTS[k], {}, f"{at} {k}", e)
     for k, (low, high) in SINGLES.items():
         if k in m: number(m[k], low, high, f"{at}: {k}", e)
     for k, table in (("inflict", INFLICT), ("buff", BUFF)):
@@ -483,12 +537,21 @@ def check_parts(m, at, e):
                 e.append(f"{at}: {k} は from ≦ to ≦ {last} ({'startup' if k == 'counter' else 'startup + active'}) にしてください")
     for k in ("counter", "catch", "rehit", "tip", "wave"):
         if k in m and "boxes" not in m: e.append(f"{at}: {k} には boxes が必要です")
-    for a, b in (("projectile", "trap"), ("teleport", "motion"), ("catch", "rehit"), ("catch", "counter"), ("counter", "charge"), ("counter", "armor"), ("buff", "heal")):
+    for a, b in (("projectile", "trap"), ("teleport", "motion"), ("catch", "rehit"), ("catch", "counter"), ("counter", "charge"), ("counter", "armor"), ("buff", "heal"),
+                 ("dart", "motion"), ("dart", "teleport"), ("strike", "projectile"), ("strike", "trap"), ("next", "trap"), ("next", "counter")):
         if a in m and b in m: e.append(f"{at}: {a} と {b} は一緒に使えません")
     for k in ("inflict", "drain"):
-        if k in m and "damage" not in m: e.append(f"{at}: {k} には、当てる判定 (boxes・projectile・trap) が必要です")
+        if k in m and "damage" not in m: e.append(f"{at}: {k} には、当てる判定 (boxes・projectile・trap・strike) が必要です")
     if "rehit" in m and m["active"] <= m["rehit"]: e.append(f"{at}: 連続で当てるには active を rehit ({m['rehit']}) より長くしてください")
     if "teleport" in m and m["startup"] < 6: e.append(f"{at}: 瞬間移動の startup は6以上にしてください")
+    if "dart" in m:
+        if m["startup"] < 6: e.append(f"{at}: dart の startup は6以上にしてください")
+        far = m["dart"] * m["active"] // 100
+        if far > DART_FAR: e.append(f"{at}: dart で {far}px 進みます。{DART_FAR}px以下になるよう dart か active を減らしてください")
+    if "carry" in m:
+        if "catch" not in m: e.append(f"{at}: carry には catch (持つ時間) が必要です")
+        elif abs(m["carry"]["vx"]) * m["catch"] // 100 > CARRY_FAR:
+            e.append(f"{at}: 相手を横に {abs(m['carry']['vx']) * m['catch'] // 100}px 運びます。{CARRY_FAR}px以下になるよう carry の vx か catch を減らしてください")
     if "wind" in m and abs(m["wind"]["force"]) < 60: e.append(f"{at}: wind の force は 60以上か -60以下にしてください")
     if "trap" in m and 0 < m["trap"]["blast"] < 40: e.append(f"{at}: trap の blast は 0 (爆発しない) か 40以上にしてください")
 
@@ -517,6 +580,15 @@ def check_boxes(name, boxes, at, e):
 # ---- 強さ ----
 
 def power(m): return m["damage"] + (m["kb"] + m["growth"] * 10) // 20 if "damage" in m else 0
+
+
+def full_cost(name, m):
+    """派生も含めた点数。段ごとにいちばん高い枝の半分と、枝が増えるごとに15点を足す。"""
+    c = cost(name, m)
+    for step in (2, 3, 4):
+        costs = [cost(name, v) for v in m.get("next", []) if v["step"] == step]
+        if costs: c += max(costs) // 2 + 15 * (len(costs) - 1)
+    return c
 
 
 def cost(name, m):
@@ -554,6 +626,11 @@ def part_cost(m):
     if "tip" in m: c += power(m) * (m["tip"]["scale"] - 100) // 250
     if "rehit" in m: c += (m["active"] - 1) // m["rehit"] * (10 + m["damage"] // 5)
     if "catch" in m: c += 60
+    if "carry" in m: c += 20 + abs(m["carry"]["vx"]) * m["catch"] // 500 + max(0, -m["carry"]["vy"]) // 40 + m["carry"]["land"] * 10
+    if "dart" in m: c += m["dart"] * m["active"] // 200 + (0 if "helpless" in m else 60)
+    if "strike" in m:
+        t = m["strike"]; area = t["w"] * t["h"]
+        c += 70 + t["x"] // 5 + t.get("foe", 0) * 40 + area // 300 + (t.get("count", 1) - 1) * (30 + area // 600) - t["delay"] // 2
     if "teleport" in m: c += m["teleport"] // 2 + (0 if "helpless" in m else 80)
     if "tether" in m: c += m["tether"] // 4
     if "drain" in m and "damage" in m: c += m["drain"] * m["damage"] // 100 + 20
@@ -666,19 +743,19 @@ def evaluate(d, alphas):
     if "hurt" in d and d["hurt"] != out["hurt"]: e.append("hurt が画像から計算した値と一致しません。まとめツールで作り直してください")
     for name in MOVES:
         m = d["moves"][name]
-        if "boxes" in m:
+        for at, v in [(name, m)] * ("boxes" in m) + [(f"{name} next の{i}個目", c) for i, c in enumerate(m.get("next", []), 1)]:
             total = direct = 0
-            for i, box in enumerate(m["boxes"], 1):
-                cells, on, near = art[m["images"]["active"]].cover(box)
+            for i, box in enumerate(v["boxes"], 1):
+                cells, on, near = art[v["images"]["active"]].cover(box)
                 total, direct = total + cells, direct + on
                 if near * 100 < cells * NEAR_PERCENT:
-                    e.append(f"技 {name}: {i}個目の箱 {box} は、絵から{NEAR}px以内の部分が {near * 100 // cells}% しかありません。{NEAR_PERCENT}%以上になるよう、箱を絵に近づけるか縮めてください")
+                    e.append(f"技 {at}: {i}個目の箱 {box} は、絵から{NEAR}px以内の部分が {near * 100 // cells}% しかありません。{NEAR_PERCENT}%以上になるよう、箱を絵に近づけるか縮めてください")
             if direct * 100 < total * DIRECT_PERCENT:
-                e.append(f"技 {name}: 箱が絵と {direct * 100 // total}% しか重なっていません。{DIRECT_PERCENT}%以上になるよう、武器や拳の位置から始めてください")
-        c = out["costs"][name] = cost(name, m)
+                e.append(f"技 {at}: 箱が絵と {direct * 100 // total}% しか重なっていません。{DIRECT_PERCENT}%以上になるよう、武器や拳の位置から始めてください")
+        c = out["costs"][name] = full_cost(name, m)
         if c > MOVE_COST_MAX: e.append(f"技 {name}: 強さが {c}点です。1技の上限は{MOVE_COST_MAX}点なので、威力・範囲を下げるか隙を増やしてください")
     b, moves = d["body"], sum(out["costs"].values())
-    body = b["weight"] * 2 + b["dash"] // 2 + b["walk"] // 3 + b["air"] // 2 + b["jump"] // 10 + (b["air_jumps"] - 1) * 150 + max(0, IDLE_HEIGHT[1] - height) * 5
+    body = b["weight"] * 2 + b["dash"] // 2 + b["walk"] // 3 + b["air"] // 2 + b["jump"] // 10 + (b["air_jumps"] - 1) * 150 * b.get("air_power", 100) ** 2 // 10000 + max(0, IDLE_HEIGHT[1] - height) * 5
     body += b.get("hover", 0) + 50 * b.get("wall_jump", 0)
     total = out["total"] = body + moves
     out["body_cost"] = body
@@ -824,6 +901,17 @@ def verify(d, pngs, sounds):
     return build(d, pngs, sounds)
 
 
+def move_review(moves):
+    """制作時の助言。ファイルの合否や対戦の点数には影響しない。"""
+    if "wave" in moves["smash_down"] and "wave" in moves["air_down"]:
+        yield "下スマと空中下の着地が両方とも衝撃波です。片方を直接攻撃にした場合と使い分けを比べてください。"
+    side = moves["special_side"].get("motion", {})
+    up = moves["special_up"].get("motion", {})
+    if ("projectile" in moves["special"] and abs(side.get("vx", 0)) >= 600
+            and abs(side.get("vy", 0)) < 600 and up.get("vy", 0) < 0):
+        yield "通常弾・横突進・上昇の組み合わせです。このキャラ固有の間合いの作り方や追撃を確認してください。"
+
+
 def report(d, pngs, sounds, data, result):
     print(f"{d['name']} ({d['id']})  {len(data) / 1048576:.2f}MB  画像{len(pngs)}枚")
     print(f"版 v{d.get('version', 1)}  作者 {d['author'] or '(なし)'}  配布 {('しない', 'OK', 'OK(改造も)')[d.get('share', 0)]}  uid {d.get('uid', '(まとめるときに付く)')}")
@@ -834,6 +922,7 @@ def report(d, pngs, sounds, data, result):
     f = d.get("final", {})
     if f.get("kind") == "free" and not result["errors"]: print(f"切りふだ power {f.get('power', 100)} + 攻撃の広さ {free_size(f)} / {200 + f.get('delay', 0)}")
     print("  " + "  ".join(f"{m} {c}" for m, c in result["costs"].items()))
+    for note in move_review(d["moves"]): print("技の見直し（任意）", note)
     print("合格")
 
 
@@ -916,6 +1005,7 @@ def cmd_preview(args):
     tiles = [(p, n, [], []) for p, n in d["poses"].items()]
     tiles += [None] * (-len(tiles) % COLUMNS)
     tiles += [(m, d["moves"][m]["images"]["active"], d["moves"][m].get("boxes", []), waves(d["moves"][m])) for m in MOVES]
+    tiles += [(f"{m} {c['step']} {c['way']}", c["images"]["active"], c["boxes"], waves(c)) for m in MOVES for c in d["moves"][m].get("next", [])]
     if "final" in d: tiles.append(("final", d["final"]["image"], [], []))
     sheet = Image.new("RGBA", (W * COLUMNS, H * -(-len(tiles) // COLUMNS)), "#2a2e52")
     for i, tile in enumerate(tiles):

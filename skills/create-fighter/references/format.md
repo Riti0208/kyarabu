@@ -36,7 +36,7 @@
   - `motion`: {"vx","vy"} (active中の移動)
   - `helpless`: 1 (空中で終わると着地まで行動不能)
 - **必殺技の部品** (任意。範囲と組み合わせは `rules.md` の3b章)。from〜to は技の開始からの tick:
-  - `projectile` の追加項目: `gravity` 落ちる / `bounce` 床ではねる回数 / `homing` 上下に追う / `back`:1 往復し、帰りにも当たる / `pierce`:1 貫通 / `blast` 当たると爆発(直径)
+  - `projectile` の追加項目: `gravity` 落ちる / `bounce` 床ではねる回数 / `homing` 上下に追う / `back`:1 往復する。帰りは威力が半分で、行きで当たった相手には当たらない / `pierce`:1 貫通 / `blast` 当たると爆発(直径)
   - `trap`: {"size","life","arm","blast","remote"} 足元に置く。`arm` tick 後から作動。敵の打撃で壊れる。`remote`:1 は同じ技をもう一度出すと爆発(1個まで)、0 は触れると発動(2個まで)
   - `charge`: {"max","power","store"} 必殺技ボタンの長押しで、威力が最大 +power%。`store`:1 はガードで溜めを保存できる
   - `armor`: {"from","to","max"} その間、威力 max 以下の攻撃ではひるまない(スマッシュにも付けられる)。つかみは通る
@@ -47,9 +47,13 @@
   - `teleport`: 距離px。消える瞬間に倒している方向(なければ上必殺技は上、ほかは前)へ / `tether`: 空中で、崖までこの距離ならつかまる
   - `inflict`: {"kind","time"} stun freeze bury sleep は動けない(連打で早く抜け、直後は再びかからない。bury は地上の相手だけ)、slow poison
   - `buff`: {"kind","time"} power speed jump heavy / `heal` / `drain` 与えた分の回復% / `recoil` 自分へのダメージ。buff と heal は続けて使えない
+  - `dart`: 速さ。倒している方向(8方向。なければ上必殺技は上、ほかは前)へ、`active` の間まっすぐ突進する。進む距離は `dart × active / 100` px。`boxes` は向きに合わせて回らないので、体を囲むように置く。空中では、着地するまで2回目から4割の速さになる
+  - `strike`: {"x","w","h","delay"} 離れた場所の地面から上へ、幅 w・高さ h の範囲に落ちる攻撃。`x` px 前に、`delay` tick の予告のあと当たる(技の damage/kb/growth/dir を使う)。任意で `foe`:1 前後 x px 以内の相手の足元を狙う(場所は撃った瞬間に決まり、追わない)、`count` 落とす数、`step` 2個目からずらす px、`every` その間隔 tick、`look` 見た目 `pillar` 光の柱(標準) `bolt` 雷 `rock` 岩 `burst` 爆発。`images.shot` は落ちてくる物、`images.boom` は落ちた瞬間の絵
+  - `carry`: {"vx","vy","x","y","turn","spin","front","land"} `catch` でつかんだ相手を抱えて動く。`vx` `vy` つかんだ瞬間の速度、`x` `y` 相手の足元を持つ位置、`turn` 相手の絵を回す角度(180 で逆さ、90 で前へ寝かせる)、`spin` 1tick ごとに回す角度、`front`:1 相手を手前に描く、`land`:1 着地した瞬間に叩きつける(0 なら `catch` の時間が来たら放す)。相手の絵は `hurt` を使うので、追加の絵は要らない。場外に近づくか、足場のない所で足場より100px下に落ちたら、自動で離す(道連れはできない)
+  - `next`: 追加入力の段の一覧。攻撃が出終わってから隙が終わるまでに必殺技ボタンを押すと、隙を打ち切って次の段が出る。1段は {"step": 2〜4, "way", "startup","active","recovery","images","boxes","damage","kb","growth","dir"}。`way` は押すときの方向 `any` `side` `up` `down` で、同じ step に並べると枝分かれする(合う方向がなければ `any`)。`hit`:1 は、前の段が当たったときだけ出る。ほかに `effect` `helpless` `motion` `dart` `wave` `armor` `invincible` `tip` `rehit` `catch` `carry` `drain` `inflict` を付けられる。もとの技か段のどちらかに `helpless` があれば、空中で終わると行動不能
   - `motion.vy` がプラスなら急降下。着地で隙ができ、`wave` があれば衝撃波を出す
 - `tip`: {"from","scale"} 相手が横に from px 以上離れていれば威力が scale%。つかみと投げ以外のすべての技
-- `body` の任意項目: `hover` ジャンプ長押しで浮ける tick、`wall_jump`:1 足場の側面で外へ弾くと跳べる
+- `body` の任意項目: `hover` ジャンプ長押しで浮ける tick、`wall_jump`:1 足場の側面で外へ弾くと跳べる、`air_power` 空中ジャンプの速さ(`jump` に対する%)。2回目からは4ずつ下がる。`air_jumps` が3以上なら必須
 - `final` (任意): 切りふだ。{"title": 1〜12字, "about": 1〜60字, "kind", "image": 画像名}。kind は `free` 攻撃 `hits`・移動 `moves` を自分で並べる(標準)、`rush` 突進して乱舞、`quake` 足場の上すべてが噴火、`beam` 前方を貫く、`storm` 周りを巻き込む、`shot` 曲げられる大きな弾、`fly` 飛び回って体当たり、`aim` 狙って3発撃つ、`doom` ダメージがたまった相手を即撃墜。
   任意で、演出 `show` (合図の一覧)、全員が止まる長さ `cut` (tick)、光の色 `color` を付けられる。`power` `size` `speed` (%) と `delay` (tick) を付けて調整できる。範囲と合計の上限は `rules.md` の3c章。元の強さは `Sim.FINALS` と `*_BLOW` で全キャラ共通。技の点数には数えない。`image` は撃っている間の姿。`art` (任意) は演出だけに使う大きな絵で、なければ `image` を拡大する。`effect` (任意) はビームや弾、爆発の絵。`final` ごと省くと、横スマッシュの絵の `beam` になる。
 - `sounds` (任意): 場面 -> 音の名前。実体は `sounds/<名前>.wav`。同じ音を複数の場面に使ってよい。例 `{"join": "bell", "smash_side": "shout"}`。

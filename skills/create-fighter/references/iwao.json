@@ -327,11 +327,6 @@
     "smash_down": {
       "startup": 14,
       "active": 6,
-      "wave": {
-        "reach": 125,
-        "height": 30,
-        "sides": 2
-      },
       "recovery": 29,
       "boxes": [
         [
@@ -445,11 +440,6 @@
       }
     },
     "air_down": {
-      "wave": {
-        "reach": 85,
-        "height": 22,
-        "sides": 2
-      },
       "startup": 14,
       "active": 5,
       "recovery": 24,
@@ -513,10 +503,6 @@
         80,
         -60
       ],
-      "motion": {
-        "vx": 1250,
-        "vy": -100
-      },
       "images": {
         "active": "special_side"
       }
@@ -558,11 +544,6 @@
     "special_down": {
       "startup": 13,
       "active": 7,
-      "wave": {
-        "reach": 130,
-        "height": 32,
-        "sides": 2
-      },
       "recovery": 26,
       "boxes": [
         [
