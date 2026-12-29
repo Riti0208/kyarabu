@@ -3,7 +3,7 @@
   kymap.py check   <マップのフォルダ | xxx.kymap>
   kymap.py preview <マップのフォルダ> [-o 見本.png] [--at 0,600,1200]   動きと危険な場所を、時刻ごとに並べた絵
   kymap.py pack    <マップのフォルダ> [-o xxx.kymap]                    version は中身が変わると自動で上がる
-  kymap.py art     <元の絵> <マップのフォルダ> <名前> [bg|floor|object]   余白を切り、大きさを整えて images/ に入れる
+  kymap.py art     <元の絵> <マップのフォルダ> <名前> [bg|floor|object] [--key #ff00ff]   余白を切り、大きさを整えて images/ に入れる
   kymap.py unpack  <xxx.kymap> <新しいフォルダ>
 
 フォルダの中身: map.json, images/<名前>.png|webp, music/<名前>.ogg|mp3|wav|m4a, video/<名前>.mp4|webm|ogv|mov, sounds/<名前>.wav|mp3|ogg
@@ -478,10 +478,22 @@ def preview(d, folder, path, times):
     sheet.save(path); print("見本:", path, "時刻:", ", ".join(map(str, times)))
 
 
-def art(source, folder, name, kind):
+def art(source, folder, name, kind, key=None):
     from PIL import Image
     if not is_id(name): sys.exit("名前は英小文字・数字・_ の1〜24字にしてください")
     im = open_image(source)
+    if key:
+        if kind == "bg" or not re.fullmatch(r"#?[0-9a-fA-F]{6}", key):
+            sys.exit("--key は足場と物だけに使えます。#rrggbb で指定してください")
+        import numpy as np
+        rgb = np.array(list(bytes.fromhex(key.lstrip("#"))), dtype=np.float32)
+        pixels = np.array(im, dtype=np.float32)
+        color = pixels[..., :3]
+        opacity = np.clip((np.linalg.norm(color - rgb, axis=2) - 40) / 120, 0, 1)
+        a = opacity[..., None]
+        color[:] = np.clip((color - rgb * (1 - a)) / np.maximum(a, .01), 0, 255)
+        pixels[..., 3] *= opacity
+        im = Image.fromarray(pixels.round().astype("uint8"))
     if kind == "bg":
         w, h = im.size
         if w * 9 > h * 16: im = im.crop(((w - h * 16 // 9) // 2, 0, (w + h * 16 // 9) // 2, h))
@@ -524,14 +536,14 @@ def verdict(d):
 
 def main(args):
     opts = {}
-    for name in ("-o", "--at"):
+    for name in ("-o", "--at", "--key"):
         if name in args[:-1]: i = args.index(name); opts[name] = args[i + 1]; args = args[:i] + args[i + 2:]
     if len(args) < 2: sys.exit(__doc__)
     command, target = args[0], args[1].rstrip("/\\")
     if command == "art" and len(args) in (4, 5):
         kind = args[4] if len(args) == 5 else "object"
         if kind not in ("bg", "floor", "object"): sys.exit(__doc__)
-        return art(target, args[2], args[3], kind)
+        return art(target, args[2], args[3], kind, opts.get("--key"))
     if command == "unpack" and len(args) == 3:
         with open(target, "rb") as f: d, blobs = split(f.read())
         if os.path.exists(args[2]): sys.exit(f"{args[2]} はすでにあります")

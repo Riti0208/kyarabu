@@ -1,6 +1,6 @@
 ---
 name: create-map
-description: ブラウザ対戦ゲーム KYARABU で使えるオリジナルマップ(ステージ)を、足場の形、動く・変形する仕掛け、危険な物、絵、音楽、動画、検査、.kymap ファイル作成まで通して作る。Use when the user asks to create, fix, or rebalance a map or stage for KYARABU ("KYARABUのマップを作って", "動くステージを作りたい", "途中で形が変わるマップ", "マップに曲や動画を入れて", "kymapファイルを作って"). Do NOT use for making fighters (create-fighter), or for changing game rules, the simulation, or UI.
+description: Windows・Mac・Web版の対戦ゲーム KYARABU で使えるオリジナルマップ(ステージ)を、足場の形、動く・変形する仕掛け、危険な物、絵、音楽、動画、検査、.kymap ファイル作成まで通して作る。Use when the user asks to create, fix, or rebalance a map or stage for KYARABU ("KYARABUのマップを作って", "動くステージを作りたい", "途中で形が変わるマップ", "マップに曲や動画を入れて", "kymapファイルを作って"). Do NOT use for making fighters (create-fighter), or for changing game rules, the simulation, or UI.
 ---
 
 # create-map
@@ -8,7 +8,7 @@ description: ブラウザ対戦ゲーム KYARABU で使えるオリジナルマ�
 (Windows PowerShell: read these files with `Get-Content -Encoding UTF8`.)
 
 **良いマップ = 一目で足場が分かり、主役の仕掛けが1つはっきりしていて、危険は必ず避けられ、検査に合格した `.kymap` 1個。**
-ゲーム: https://riti0208.com/kyarabu/ (「+ 追加」で読み込み、ロビー上の「マップ: 〇〇」ボタンで選ぶ)
+ゲーム: https://riti0208.com/kyarabu/ (ロビー上の「マップ: 〇〇」ボタンを押し、「ファイルを追加」で読み込んで選ぶ)
 
 原則:
 1. 項目と範囲は `references/format.md` と `scripts/schema.json` だけを正とする。記憶で書かない。
@@ -16,6 +16,11 @@ description: ブラウザ対戦ゲーム KYARABU で使えるオリジナルマ�
 3. **見本の絵を開いて見る。** 座標が正しくても、足場が背景に埋もれる、絵の上端と立つ高さがずれる、ということは絵でしか分からない。
 4. **オリジナルだけを作る。** 既存のゲーム・アニメ・映画のステージ、ロゴ、曲を、名前を変えて再現しない。頼まれたら作れないと伝え、「回転する風車小屋」のような特徴だけを残した案を1つ出す。「3つの足場」「強制スクロール」のような仕組みは使ってよい。
 5. 曲・音・動画は、ユーザーが用意して使ってよいと言ったもの、自分で作ったもの、生成したものだけを使う。対戦相手にも送られる。ユーザーの手持ちの市販曲などは、相手に配ることになると伝えて確認する。
+
+## デスクトップ版とWeb版の選択
+
+Codex、Claude Code、Antigravity CLI (agy) で同じ手順を使う。ユーザーが Web 用・ファイルのみ・検査のみを希望した場合は、アプリ起動・登録を行わない。デスクトップ版で制作する場合は以下の MCP を使う。ツール名にクライアントの接頭辞が付くことがある。MCP がない環境でもファイル制作は続けられる。
+既存作品の編集は、まず `list_content` で名前・作者・版・hashを照合し、依頼された作品だけを対象にする。同名で区別できなければ確認する。手元に対応する制作フォルダがあれば使う。ない場合は、自作かつ editable の作品だけ `export_content` に hash を渡す。戻った path を `$PY "$S/kymap.py" unpack "<path>" "$M"` で新しいフォルダに展開する。id・作者を維持して編集する。
 
 ## 準備
 
@@ -66,8 +71,14 @@ $PY "$S/kymap.py" preview "$M" -o "$W/p2.png" --at 0,900,1800   # 自分で選�
 
 **跳べる距離(同梱キャラの実測):** 1回のジャンプで上へ 135〜180px。空中ジャンプも足すと約2倍。上下に並べる足場の間隔は 110〜140px が目安。横の切れ目は 150〜250px なら誰でも越えられ、500px を超えるなら途中に動く足場を置く。体の幅は約32px、高さは約80px なので、天井の下は 130px 以上空ける。
 
+### agy / Nano Banana で描く場合
+
+Antigravity CLI (agy) 内では利用可能な内蔵画像生成ツール（例 `generate_image`）を使う。Nano Banana が選べる場合はそれを使用する。ユーザーが明示したモデルが使えなければ、その旨を伝え勝手に切り替えない。下記の Codex CLI の呼び出しは不要。画像ツールの返した実ファイルを `$W` にコピーし、毎回開いて確かめる。文章で生成したと返っただけでは完了にしない。
+- `scripts/codex_map.py` の FORMS の構図を使う。最初に遠景を横長・不透明で作り、足場や仕掛けにはその画像を画風・色の参考に添える。絵は1素材ずつ生成する。
+- 透過できない足場と仕掛けは透明指定を “Solid flat chroma key background #ff00ff edge to edge, no shadow, no checkerboard.” に置き換える。素材にない色を使い、実際の背景色を測って下記の art の末尾に `--key "#ff00ff"` を付ける。遠景と透過済み画像には付けない。preview で縁の色残り・欠け・足場の高さを確認する。
+
 ### 3. 絵を作る
-遠景1枚、足場1〜3種、仕掛け0〜4種。まとめて同時に作る(1枚2分前後。制限時間は10分にする):
+遠景1枚、足場1〜3種、仕掛け0〜4種。Codex CLI ならまとめて同時に作る(1枚2分前後。制限時間は10分にする):
 ```sh
 $PY "$S/codex_map.py" "$W" --style "clockwork theater, deep blue and gold" bg:back "..." floor:stage "..." object:gear "..."
 ```
@@ -97,8 +108,13 @@ $PY "$S/kymap.py" preview "$M" -o "$W/preview.png"
 ```sh
 $PY "$S/kymap.py" pack "$M" -o "kyarabu/$ID.kymap"
 ```
-版は、中身が変わっていれば自動で上がる。ユーザーに次を伝える:
-- ファイルの絶対パス。ロビーの「+ 追加」で読み込み(ドラッグしてもよい)、「マップ: 〇〇」ボタンで選ぶこと。部屋では作った人のマップが使われ、持っていない相手には自動で送られること
+版は、中身が変わっていれば自動で上がる。デスクトップ版への反映:
+1. `check_content` に完成品の絶対パスを path として渡し、ゲーム側の合格を確認する。エラーなら登録しない。
+2. `install_content` に同じ path と検査結果の hash を渡す。既存作品の更新依頼なら、最初に一覧で確認した hash と previous_hash が一致する場合だけ previous_hash も渡す。新規制作で旧版が見つかった場合や競合時は自動上書きしない。ログイン中は同期される。対戦や検索を勝手に中断しない。
+3. installed と selected の両方を確認して反映を報告する。ゲーム画面の確認を頼まれたときは「つくる」で `preview_lobby` を使う。未対応時は未反映と明記し、手動の読み込み手順を案内する。
+
+ユーザーに次を伝える:
+- ファイルの絶対パス。未反映の場合だけロビー上の「マップ: 〇〇」ボタンを押し、「ファイルを追加」で読み込んで(ロビーにドラッグしてもよい)選ぶこと。部屋では作った人のマップが使われ、持っていない相手には自動で送られること
 - どんな仕掛けがいつ起きるかを2〜3文、採点表、弱い点
 - 対戦で試していないなら「手触りは未確認」と書く。**試していないことを確認済みと書かない。**
 

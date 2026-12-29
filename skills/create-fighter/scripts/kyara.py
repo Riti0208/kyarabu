@@ -3,6 +3,7 @@
   kyara.py check   <キャラのフォルダ または xxx.kyara>
   kyara.py preview <キャラのフォルダ> [-o 見本.png]
   kyara.py pack    <キャラのフォルダ> [-o xxx.kyara]     uid と version を character.json に書き込む
+  kyara.py restore <fighter.kyara> -o <新しいフォルダ>    ゲームから取り出した自分の作品を編集用に復元する
   kyara.py remix   <xxx.kyara> -o <新しいフォルダ>        改造用に、別のキャラとして展開する
 
 キャラのフォルダ: character.json, images/<名前>.png, sounds/<名前>.wav (任意)
@@ -971,12 +972,32 @@ def cmd_pack(args):
 
 
 def cmd_remix(args):
+    _extract(args, True)
+
+
+def cmd_restore(args):
+    # Only restore an editable copy produced by the game's export_content.
+    if not args.target.endswith("fighter.kyara") or not os.path.basename(os.path.dirname(args.target)).startswith("kyarabu-edit-"):
+        raise Bad(["自作キャラは export_content が返したファイルから復元してください"])
+    from pathlib import Path
+    appdata = Path.home() / "Library/Application Support" if sys.platform == "darwin" else Path(os.environ.get("APPDATA", ""))
+    player = appdata / "Godot/app_userdata/KYARABU"
+    if os.environ.get("KYARABU_BRIDGE_DIR"):
+        player = Path(os.environ["KYARABU_BRIDGE_DIR"]).parent
+    digest = hashlib.sha256(Path(args.target).read_bytes()).hexdigest()
+    taken = player / "taken.json"
+    if not (player / "kyara" / (digest + ".kyara")).is_file() or (taken.exists() and digest in json.loads(taken.read_text(encoding="utf-8"))):
+        raise Bad(["所持している自作キャラだけを復元できます。ほかの人のキャラには remix を使ってください"])
+    _extract(args, False)
+
+
+def _extract(args, remix):
     if not args.out: raise Bad(["-o で新しいフォルダを指定してください"])
     if not os.path.exists(args.target): raise Bad([f"{args.target} がありません"])
     with open(args.target, "rb") as f: d, pngs, sounds = unpack(f.read())
     verify(d, pngs, sounds)
     name = os.path.basename(os.path.abspath(args.out))
-    if d.get("share") != 2: raise Bad([f"{d['name']} の作者は改造を許可していません (share が 2 ではない)"])
+    if remix and d.get("share") != 2: raise Bad([f"{d['name']} の作者は改造を許可していません (share が 2 ではない)"])
     if "uid" not in d: raise Bad(["uid のない古いファイルです。作者にまとめ直してもらってください"])
     if os.path.exists(args.out): raise Bad([f"{args.out} はすでにあります。別の名前にしてください"])
     if not is_id(name, 24): raise Bad(["フォルダ名がそのまま id になります。英小文字・数字・_ の1〜24字にしてください"])
@@ -987,6 +1008,12 @@ def cmd_remix(args):
     for n, pcm in sounds.items():
         with wave.open(f"{args.out}/sounds/{n}.wav", "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(SOUND_RATE); w.writeframes(pcm)
+    if not remix:
+        d.pop("hurt", None)
+        with open(args.out + "/character.json", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+        print("編集用に復元しました:", args.out)
+        return
     base = {k: d[k] for k in ("uid", "name", "author")}
     for k in ("uid", "version", "share", "hurt"): d.pop(k, None)
     d.update(base=base, id=name, author="")
@@ -1031,7 +1058,7 @@ def cmd_preview(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["check", "preview", "pack", "remix"])
+    p.add_argument("command", choices=["check", "preview", "pack", "remix", "restore"])
     p.add_argument("target")
     p.add_argument("-o", dest="out")
     args = p.parse_args()

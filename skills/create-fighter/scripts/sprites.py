@@ -102,7 +102,8 @@ def cut(args):
     grid = parse_grid(conf.get("grid", "3x2"))
     sprites, problems = {}, []
     for sheet, cells in conf["sheets"].items():
-        a = load(os.path.join(base_dir, sheet), conf.get("key"))
+        key = conf.get("keys", {}).get(sheet, conf.get("key"))
+        a = load(os.path.join(base_dir, sheet), key)
         for name, c in cells.items():
             if name in sprites: problems.append(f"{name}: 2回書かれています")
             if not re.fullmatch(r"[a-z0-9_]{1,32}", name): problems.append(f"{name}: 名前は英小文字・数字・_")
