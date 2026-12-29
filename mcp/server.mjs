@@ -1,9 +1,10 @@
 // Local stdio only. The model supplies fighter data, never an executable or command.
 import { desktop, desktopTools } from "./desktop.mjs";
+import { executable } from "./detect.mjs";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -21,17 +22,6 @@ const tool = {
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
-async function executable() {
-  const mac = "Applications/KYARABU.app/Contents/MacOS/KYARABU";
-  const paths = process.env.KYARABU_EXE ? [process.env.KYARABU_EXE] :
-    process.platform === "darwin" ? ["/" + mac, join(homedir(), mac)] :
-    [join(homedir(), "Games", "KYARABU", "Windows", "KYARABU.exe")];
-  for (const path of paths) {
-    if (isAbsolute(path) && await access(path).then(() => true, () => false)) return path;
-  }
-  throw Error("対応アプリがありません。KYARABU_EXE に実行ファイルの絶対パスを設定してください。");
-}
-
 async function test({path, games = 100}, signal) {
   if (typeof path !== "string" || !isAbsolute(path) || !/\.kyara$/i.test(path) || ![20, 100].includes(games))
     throw Error(".kyara の絶対パスと20または100試合を指定してください");
@@ -39,7 +29,7 @@ async function test({path, games = 100}, signal) {
   if (!info.isFile() || info.size > 4194304) throw Error("4MB以下のキャラファイルが必要です");
   const data = await readFile(path);
   if (data.toString("utf8", 0, 5) !== "KYARA") throw Error("キャラファイルではありません");
-  const exe = await executable();
+  const exe = await executable("cpu");
   const dir = await mkdtemp(join(tmpdir(), "kyarabu-"));
   try {
     const input = join(dir, "fighter.kyara"), log = join(dir, "result.log");

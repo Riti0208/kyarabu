@@ -8,7 +8,7 @@
 
 キャラのフォルダ: character.json, images/<名前>.png, sounds/<名前>.wav (任意)
 """
-import argparse, hashlib, io, json, math, os, re, struct, sys, uuid, wave
+import argparse, copy, hashlib, io, json, math, os, re, struct, sys, uuid, wave
 import numpy as np
 from PIL import Image, ImageDraw
 for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")  # Windows の既定では日本語で止まる
@@ -902,6 +902,60 @@ def verify(d, pngs, sounds):
     return build(d, pngs, sounds)
 
 
+def battle_stats(d):
+    """対戦用の値だけを複製して補正する。game/sim/balance.gd と同じ順序。"""
+    out = {"body": d["body"].copy(), "moves": copy.deepcopy(d["moves"])}
+    b = out["body"]
+    burden = max(0, b["weight"] - 90) * max(0, b["dash"] - 600)
+    if burden:
+        b["weight"] = max(90, b["weight"] - burden // 200)
+        b["dash"] -= burden // 100
+    for base in out["moves"].values():
+        for m in [base, *base.get("next", [])]:
+            strike = m.get("strike", {})
+            if "foe" in strike and strike["w"] > 96:
+                strike.update(w=96, delay=max(strike["delay"], 36))
+                m.update(damage=min(m["damage"], 110), kb=min(m["kb"], 490),
+                         growth=min(m["growth"], 110), recovery=max(m["recovery"], 48 - m["active"]))
+            p = m.get("projectile", {})
+            if "homing" in p:
+                p["homing"] = min(p["homing"], max(18, 60 - max(0, p["vx"] - 800) // 20))
+                if "blast" in p:
+                    p.update(vx=min(p["vx"], 950), size=min(p["size"], 28), homing=min(p["homing"], 30), blast=min(p["blast"], 80))
+                    m.update(damage=min(m["damage"], 70), kb=min(m["kb"], 310), growth=min(m["growth"], 55))
+            if "invincible" in m and max(abs(m.get("motion", {}).get("vx", 0)), m.get("dart", 0)) >= 1000:
+                v = m["invincible"]
+                v["to"] = min(v["to"], v["from"] + 6)
+            if "armor" in m and m.get("damage", 0) > 120:
+                a = m["armor"]
+                penalty = m["damage"] * 2 // 3 + max(0, m["kb"] - 600) // 4
+                a["max"] = min(a["max"], max(30, 200 - penalty))
+            if "kb" in m:
+                limit = min(580, 310 + 18 * m["startup"])
+                if "armor" in m or "invincible" in m:
+                    limit -= 60
+                limit = max(500, limit)
+                if m["kb"] > limit:
+                    m["kb"] = limit + (m["kb"] - limit) // 5
+    return out
+
+
+def battle_changes(d):
+    def changes(old, new, path):
+        if old == new:
+            return
+        if isinstance(new, dict):
+            for k, v in new.items():
+                yield from changes(old[k], v, f"{path}.{k}" if path else k)
+        elif isinstance(new, list):
+            for i, v in enumerate(new):
+                yield from changes(old[i], v, f"{path}[{i}]")
+        else:
+            yield f"{path} {old} → {new}"
+    for key, value in battle_stats(d).items():
+        yield from changes(d[key], value, key)
+
+
 def move_review(moves):
     """制作時の助言。ファイルの合否や対戦の点数には影響しない。"""
     if "wave" in moves["smash_down"] and "wave" in moves["air_down"]:
@@ -923,6 +977,7 @@ def report(d, pngs, sounds, data, result):
     f = d.get("final", {})
     if f.get("kind") == "free" and not result["errors"]: print(f"切りふだ power {f.get('power', 100)} + 攻撃の広さ {free_size(f)} / {200 + f.get('delay', 0)}")
     print("  " + "  ".join(f"{m} {c}" for m, c in result["costs"].items()))
+    for change in battle_changes(d): print("対戦時の補正 (v29)", change)
     for note in move_review(d["moves"]): print("技の見直し（任意）", note)
     print("合格")
 

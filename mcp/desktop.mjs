@@ -1,3 +1,4 @@
+import { detect } from "./detect.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, writeFile, rename, rm, stat, mkdtemp } from "node:fs/promises";
@@ -15,6 +16,7 @@ function tool(name, description, properties, required, readOnlyHint) {
     annotations:{readOnlyHint, destructiveHint:name === "install_content", openWorldHint:name === "install_content"}};
 }
 export const desktopTools = [
+  tool("desktop_status", "制作前にデスクトップ連携とCPUテストの可否を確認。アプリを起動せず所持作品も読みません。", {}, [], true),
   tool("preview_lobby", "起動中の「つくる」画面だけをPNGで取得。カスタムキャラや作品名が写ります。", {}, [], true),
   tool("list_content", "デスクトップ版の所持キャラ・マップ一覧と編集可否を取得。閉じていれば起動。", {}, [], true),
   tool("check_content", "ゲームでキャラ・マップを検査し、同じ作品の旧版があれば previous_hash を返す。登録しない。閉じていれば起動。", {path}, ["path"], true),
@@ -49,6 +51,16 @@ async function connect(executable, signal) {
 }
 
 export async function desktop(action, args, executable, signal) {
+  if (action === "desktop_status") {
+    const running = Boolean(dir && await session());
+    const {found, bridge, cpu} = await detect();
+    const available = Boolean(running || (dir && bridge));
+    return {
+      mode: available ? "desktop" : "file",
+      state: running ? "running" : available ? "ready" : found ? "incompatible" : "not_found",
+      can_test_fighter: Boolean(cpu),
+    };
+  }
   const req = {action};
   let data;
   for (const key of ["hash","previous_hash"]) {
