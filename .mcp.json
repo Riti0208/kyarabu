@@ -6,7 +6,7 @@
         "-e",
         "const p=require('node:path'), e=process.env; const root=p.isAbsolute(process.argv[1])?process.argv[1]:p.join(e.CODEX_HOME||p.join(require('node:os').homedir(),'.codex'),'plugins','cache','kyarabu','kyarabu',process.argv[2]); import(require('node:url').pathToFileURL(p.join(root,'mcp','server.mjs')).href)",
         "${CLAUDE_PLUGIN_ROOT}",
-        "0.1.15"
+        "0.1.16"
       ],
       "env_vars": [
         "KYARABU_EXE",

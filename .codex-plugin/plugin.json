@@ -1,6 +1,6 @@
 {
   "name": "kyarabu",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "KYARABUのキャラとステージを作成し、対応デスクトップ版で検査・CPU対戦・追加・更新まで行います。",
   "skills": "./skills/",
   "interface": {
