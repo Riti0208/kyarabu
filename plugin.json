@@ -1,7 +1,7 @@
 {
   "name": "kyarabu",
   "displayName": "KYARABU",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Nano Bananaでキャラとステージを制作。デスクトップ版で検査・CPU対戦・ゲームへの追加と更新ができます。",
   "logo": "assets/icon.png"
 }

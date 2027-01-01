@@ -134,6 +134,9 @@ def shape(v, rule, at, e):
     kind = rule[0]; bad = e.append
     if kind == "int":
         if not is_int(v) or not rule[1] <= v <= rule[2]: bad(f"{at}: {rule[1]}〜{rule[2]} の整数にしてください")
+    elif kind == "license":
+        if type(v) is not str or len(v) > 500: bad("license は0〜500字にしてください")
+        elif re.search("[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]", v): bad("license に使えない文字が入っています")
     elif kind == "text":
         if type(v) is not str or not rule[1] <= len(v) <= rule[2] or any(ord(c) < 32 or ord(c) == 127 for c in v): bad(f"{at}: {rule[1]}〜{rule[2]}字の1行にしてください")
     elif kind == "id":

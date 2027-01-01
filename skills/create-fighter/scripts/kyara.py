@@ -383,13 +383,17 @@ def check_locales(raw, has_final, e):
 def check_shape(d, packed=False, *, selection_draft=False):
     e = []
     keys(d, "format id name author color scale body images poses moves".split(),
-         "hurt sounds uid version share base final entrance skins showcase forms locales".split() + (["token"] if packed else []), "character.json", e)
+         "hurt sounds uid version share license base final entrance skins showcase forms locales".split() + (["token"] if packed else []), "character.json", e)
     if e: return e
     if not (is_int(d["format"]) and d["format"] == 2): e.append("format は 2 にしてください")
     if not is_id(d["id"], 24): e.append("id は英小文字・数字・_ の1〜24字にしてください")
     if "uid" in d and not is_uid(d["uid"]): e.append("uid は手で書かず、行ごと消してください。まとめるときに自動で付きます")
     if "version" in d: number(d["version"], 1, 9999, "version", e)
     if "locales" in d: check_locales(d["locales"], "final" in d, e)
+    if "license" in d:
+        value = d["license"]
+        label(value.replace("\n"," ") if isinstance(value,str) else value,"license",0,500,e)
+        if isinstance(value,str) and "\u061c" in value: e.append("license に使えない文字が入っています")
     if "showcase" in d: check_showcase(d["showcase"],e)
     if "share" in d and not (is_int(d["share"]) and d["share"] in (1, 2)):
         e.append("share は 1 (もらってよい) か 2 (改造もしてよい) にし、だめなら項目ごと消してください")
@@ -1319,6 +1323,7 @@ def play_review(d):
 def report(d, pngs, sounds, data, result):
     print(f"{d['name']} ({d['id']})  {len(data) / 1048576:.2f}MB  画像{len(pngs)}枚")
     print(f"版 v{d.get('version', 1)}  作者 {d['author'] or '(なし)'}  配布 {('しない', 'OK', 'OK(改造も)')[d.get('share', 0)]}  uid {d.get('uid', '(まとめるときに付く)')}")
+    if d.get("license"): print("ライセンス・利用条件", d["license"])
     if "showcase" in d: print("紹介ページの下書き:", json.dumps(d["showcase"], ensure_ascii=False))
     if "base" in d: print(f"改造元 {d['base']['name']} (作者 {d['base']['author']})")
     for event, name in d.get("sounds", {}).items(): print(f"音 {event}: {name} ({len(sounds[name]) / 2 / SOUND_RATE:.1f}秒)")

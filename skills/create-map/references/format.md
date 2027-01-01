@@ -16,6 +16,7 @@
 | `phases` | 場面の並び `[{"id": "calm", "time": 1500, "sound": "bell"}, ...]`。順にくり返す。`"order": "random"` で順番が試合ごとに変わる |
 | `floors` `zones` `layers` | 足場(24まで)、効き目のある場所(16まで)、飾りの絵(24まで) |
 | `music` | `{"battle": "名前", "final": "名前", "loop": ms, "final_loop": ms}` |
+| `license` | 任意。ライセンス・利用条件を改行込み500字まで。対戦相手にも渡る。公開時の編集は以後の配布ファイルに反映される。 |
 | `share` `version` | 1 = もらってよい、2 = 改造もよい(ユーザーに確認して書く)。version は自動 |
 
 ## 動き・出入り(floors / zones / layers で共通)

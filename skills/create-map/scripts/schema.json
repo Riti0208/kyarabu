@@ -2,7 +2,7 @@
 "//": "マップの形の決まり。ゲーム (map_rules.gd) とスキル (kymap.py) が同じファイルを読む。末尾の ? は省略可。",
 "root": {
   "format": ["int", 1, 1], "id": ["id"], "name": ["text", 1, 12], "author": ["text", 0, 20], "about": ["text", 1, 60], "color": ["color"],
-  "version?": ["int", 1, 9999], "share?": ["int", 1, 2],
+  "version?": ["int", 1, 9999], "share?": ["int", 1, 2], "license?": ["license"],
   "view?": ["tuple", ["int", -2000, 4000], ["int", -2000, 4000], ["int", 1280, 2560], ["int", 720, 1440]],
   "blast?": ["tuple", ["int", -3000, 4000], ["int", -3000, 4000], ["int", -2000, 6000], ["int", -2000, 6000]],
   "scroll?": ["obj", "track"],
