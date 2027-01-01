@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 
 const tool = {
   name: "test_fighter",
-  description: "ローカルの.kyaraを強いCPU同士で標準4体と対戦させる。勝率はCPU戦の参考値。保存・調整・通信なし。",
+  description: "ローカルの.kyaraを強いCPU同士で標準4体と対戦させる。対応版では落下・自滅、形態と変更技の使用も計測。保存・調整・通信なし。",
   inputSchema: {
     type: "object", additionalProperties: false, required: ["path"],
     properties: {
@@ -26,7 +26,7 @@ async function test({path, games = 100}, signal) {
   if (typeof path !== "string" || !isAbsolute(path) || !/\.kyara$/i.test(path) || ![20, 100].includes(games))
     throw Error(".kyara の絶対パスと20または100試合を指定してください");
   const info = await stat(path);
-  if (!info.isFile() || info.size > 4194304) throw Error("4MB以下のキャラファイルが必要です");
+  if (!info.isFile() || info.size > 16777216) throw Error("16MB以下のキャラファイルが必要です");
   const data = await readFile(path);
   if (data.toString("utf8", 0, 5) !== "KYARA") throw Error("キャラファイルではありません");
   const exe = await executable("cpu");

@@ -72,7 +72,7 @@ export async function desktop(action, args, executable, signal) {
     if (typeof path !== "string" || !isAbsolute(path) || !/\.(kyara|kymap)$/i.test(path)) throw Error("作品の絶対パスを指定してください");
     const stage = /\.kymap$/i.test(path);
     const info = await stat(path);
-    if (!info.isFile() || info.size > (stage ? 12 : 4)*1048576) throw Error("作品サイズが上限を超えています");
+    if (!info.isFile() || info.size > (stage ? 12 : 16)*1048576) throw Error("作品サイズが上限を超えています");
     data = await readFile(path);
     if (data.toString("utf8",0,5) !== (stage ? "KYMAP" : "KYARA")) throw Error("形式が違います");
     req.hash = digest(data);

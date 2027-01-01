@@ -22,6 +22,15 @@ with tempfile.TemporaryDirectory() as folder:
     for name in ["idle","walk"]:
         with Image.open(w/f"player/images/{name}.png") as im:
             assert im.getpixel((0,0))[3]==0 and im.getpixel((im.width//2,im.height//2))[3]==255
+    # 単体のアピールは待機絵と同じ高さにし、表を切り直しても残す。
+    sprites = [sys.executable, fighter/"scripts/sprites.py"]
+    subprocess.run([*sprites, "art", w/"walk.png", w/"player", "taunt", "--key", "#00fe01"], check=True)
+    subprocess.run([*sprites, "cut", w/"cells.json", w/"player"], check=True)
+    data = json.loads((w/"player/character.json").read_text(encoding="utf-8"))
+    assert data["poses"]["taunt"] == "taunt"
+    with Image.open(w/"player/images/taunt.png") as pose, Image.open(w/"player/images/idle.png") as idle:
+        assert pose.height == idle.height
+        assert data["images"]["taunt"]["origin"] == [pose.width // 2, pose.height]
     for kind in ["floor","object"]:
         subprocess.run([sys.executable,stage,"art",w/"idle.png",w/"map",kind,kind,"--key","#fd00fe"],check=True)
         with Image.open(w/f"map/images/{kind}.webp") as im:

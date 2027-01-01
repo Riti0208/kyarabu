@@ -1,0 +1,18 @@
+{
+  "name": "雷光覚醒",
+  "when": {"hits": 6},
+  "duration": 600,
+  "speed": 120,
+  "skin": 1,
+  "moves": {
+    "special": {
+      "title": "白雷",
+      "about": "近くの相手の足元に予告を出し、少し遅れて雷を落とす。",
+      "startup": 14, "active": 1, "recovery": 32,
+      "damage": 90, "kb": 430, "growth": 90, "dir": [45, -89],
+      "images": {"active": "special"},
+      "strike": {"x": 300, "w": 78, "h": 300, "delay": 30, "foe": 1, "look": "bolt"}
+    }
+  },
+  "fatigue": {"duration": 180, "speed": 75}
+}

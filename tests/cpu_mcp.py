@@ -33,8 +33,19 @@ try:
     assert report["games"] == 20 == report["wins"] + report["losses"] + report["draws"]
     assert len(report["matchups"]) == 4
     assert all(row["games"] == 5 for row in report["matchups"])
-    for key in ("wins", "losses", "draws", "timeouts"):
+    for key in ("wins", "losses", "draws", "timeouts", "falls", "uncredited_falls"):
         assert report[key] == sum(row[key] for row in report["matchups"])
+    for row in [report, *report["matchups"]]:
+        assert 0 <= row["uncredited_falls"] <= row["falls"] <= 3 * row["games"]
+        for form in row["forms"]:
+            assert 0 <= form["games_variant"] <= form["games_attacked"] <= form["games_active"] <= row["games"]
+        for count in row.get("token_usage", {}).values():
+            assert 0 <= count <= row["games"]
+    for i, form in enumerate(report["forms"]):
+        for key in ("games_active", "games_attacked", "games_variant"):
+            assert form[key] == sum(row["forms"][i][key] for row in report["matchups"])
+    for key, count in report.get("token_usage", {}).items():
+        assert count == sum(row["token_usage"][key] for row in report["matchups"])
     print("MCP CPU OK", report["elapsed_ms"], "ms")
 finally:
     proc.stdin.close()

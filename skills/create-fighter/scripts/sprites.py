@@ -16,7 +16,8 @@ for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")  # 
 BACKDROP = (120, 140, 110, 255)
 IDLE_PIXELS = 220   # 書き出す idle の高さ(画像px)。表示の約2.7倍あるので拡大画面でも粗くない
 MAX_SIDE = 512
-POSES = "idle walk run jump fall crouch hurt shield dodge ledge win portrait".split()
+EXTRA_POSES = ["splat", "entrance", "taunt", "portrait"]
+POSES = "idle walk run jump fall crouch hurt shield dodge ledge win".split()
 
 
 def load(path, key=None):
@@ -143,7 +144,7 @@ def cut(args):
     path = args.character + "/character.json"
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f: data = json.load(f)
-        for name in (data["poses"].get("splat"), data["poses"].get("entrance"), data.get("final", {}).get("art"), data.get("final", {}).get("effect"), *cue_images(data, False),
+        for name in (*(data["poses"].get(p) for p in EXTRA_POSES), data.get("final", {}).get("art"), data.get("final", {}).get("effect"), *cue_images(data, False),
                      *(m["images"].get(part) for m in data["moves"].values() for part in ("shot", "boom"))):  # art で入れた1枚絵は残す
             if name in data["images"] and name not in origins: origins[name] = data["images"][name]
     elif args.base:
@@ -157,7 +158,11 @@ def cut(args):
         sys.exit("character.json がないので、--base に references/hayate.json などを指定してください")
     data["images"] = origins
     data["scale"] = round(conf.get("height", 80) * 100 / (factor * (box(idle)[3] - box(idle)[1])))
-    data["poses"] = {p: p for p in POSES + ["splat", "entrance"] if p in origins}
+    poses = {p: p for p in POSES + EXTRA_POSES if p in origins}
+    for p in EXTRA_POSES:
+        if p not in poses and data["poses"].get(p) in origins:
+            poses[p] = data["poses"][p]
+    data["poses"] = poses
     write_json(path, data)
     for f in sorted(os.listdir(args.character + "/images")):
         if f.endswith(".png") and f[:-4] not in origins:
@@ -165,11 +170,11 @@ def cut(args):
     print("書き出し:", path)
 
 
-SLOTS = ["splat", "entrance", "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]
+SLOTS = [*EXTRA_POSES, "final_art", "final_effect", *(f"{m}_{p}" for m in ("special", "special_side", "special_up", "special_down") for p in ("shot", "boom"))]
 
 
 def art(args):
-    """1枚絵を入れ、character.json に書く。splat: 画面に張り付いた絵 / entrance: 登場ポーズ / final_art: 切りふだの拡大絵 /
+    """1枚絵を入れ、character.json に書く。portrait: 選択絵 / splat: 画面に張り付いた絵 / entrance: 登場ポーズ / taunt: アピール / final_art: 切りふだの拡大絵 /
     final_effect: 切りふだの光や弾 / <必殺技>_shot: 弾や罠 / <必殺技>_boom: その爆発 /
     ほかの名前: 切りふだの演出 final.show の image・rain・face で使う絵"""
     if not is_id(args.name, 32): sys.exit("名前は英小文字・数字・_ の1〜32字にしてください")
@@ -180,11 +185,32 @@ def art(args):
     if edge_warning(a): print("注意: 絵が端で切れています。作り直しを検討")
     ys, xs = np.where(a[..., 3] > 0)
     im = Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
-    small = args.name in SLOTS and args.name.endswith(("_shot", "_boom", "_effect"))
-    f = min(1, (256 if small else MAX_SIDE) / max(im.size))
-    im = im.convert("RGBa").resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS).convert("RGBA")
     path = args.character + "/character.json"
     with open(path, encoding="utf-8") as f: data = json.load(f)
+    target = args.name
+    if args.name == "portrait":
+        # A restored file may use a different key, or share the idle image.
+        other = dict(data, poses={k: v for k, v in data["poses"].items() if k != "portrait"})
+        shared = bodies(other) | set(cue_images(other, False)) | set(other["poses"].values())
+        current = data["poses"].get("portrait")
+        if current and current not in shared and is_id(current, 32):
+            target = current
+        elif target in data["images"]:
+            sys.exit("portrait は別の画像に使用中です。画像名の重複を解消してください")
+    small = args.name in SLOTS and args.name.endswith(("_shot", "_boom", "_effect"))
+    f = min(1, (256 if small else MAX_SIDE) / max(im.size))
+    if args.name == "portrait":
+        # 透過の余白を残し、ポスターの斜辺で画像の端が引き伸ばされるのを防ぐ。
+        from kyara import portrait_image
+        im = portrait_image(im, data["scale"])
+    elif args.name == "taunt":
+        # 登場絵と違い、対戦中の体と同じ大きさで表示・検査する。
+        with Image.open(f"{args.character}/images/{data['poses']['idle']}.png") as idle:
+            bounds = idle.getchannel("A").getbbox()
+        if not bounds: sys.exit("待機絵が透明です")
+        f = min((bounds[3] - bounds[1]) / im.height, MAX_SIDE / max(im.size))
+    if args.name != "portrait":
+        im = im.convert("RGBa").resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS).convert("RGBA")
     if args.name in SLOTS and args.name.endswith(("_shot", "_boom")):
         move, part = args.name.rsplit("_", 1)
         m = data["moves"][move]
@@ -196,13 +222,13 @@ def art(args):
     elif args.name == "final_art":
         if "final" not in data: sys.exit("先に character.json の final (title, kind, image) を書いてください")
         data["final"]["art"] = "final_art"
-    elif args.name in SLOTS: data["poses"][args.name] = args.name
+    elif args.name in SLOTS: data["poses"][args.name] = target
     elif args.name in {*bodies(data), *POSES, *data["moves"]}: sys.exit(f"{args.name} は体の絵の名前なので使えません。別の名前にしてください")
     elif args.name not in cue_images(data, False): print(f'次に、final.show の合図に "image": "{args.name}" と書いてください(どこにも使わない絵は不合格になります)')
-    data["images"][args.name] = {"origin": [im.width // 2, im.height]}
-    im.save(f"{args.character}/images/{args.name}.png", optimize=True)
+    data["images"][target] = {"origin": [im.width // 2, im.height]}
+    im.save(f"{args.character}/images/{target}.png", optimize=True)
     write_json(path, data)
-    print(f"images/{args.name}.png {im.width}x{im.height} を入れました")
+    print(f"images/{target}.png {im.width}x{im.height} を入れました")
 
 
 def grid(args):
